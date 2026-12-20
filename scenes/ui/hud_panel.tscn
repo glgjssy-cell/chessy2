@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://src/ui/hud_panel.gd" id="1_hud"]
 [ext_resource type="Theme" path="res://assets/fonts/cjk_theme.tres" id="2_theme"]
@@ -6,6 +6,7 @@
 [ext_resource type="Texture2D" path="res://assets/sprites/ui/icon_dice_faces.png" id="4_dice"]
 [ext_resource type="Texture2D" path="res://assets/sprites/ui/icon_status_badges.png" id="5_badges"]
 [ext_resource type="PackedScene" path="res://scenes/ui/qingning_portrait_ui.tscn" id="6_portrait"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/dice_center_glow.png" id="7_glow"]
 
 [sub_resource type="AtlasTexture" id="Atlas_dice"]
 atlas = ExtResource("4_dice")
@@ -29,11 +30,20 @@ mouse_filter = 2
 texture_filter = 1
 theme = ExtResource("2_theme")
 
+[node name="RollClickCatcher" type="Control" parent="Root"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+
 [node name="PlayerBarP1" type="NinePatchRect" parent="Root"]
-offset_left = 20.0
-offset_top = 16.0
-offset_right = 320.0
-offset_bottom = 90.0
+offset_left = 170.0
+offset_top = 21.0
+offset_right = 470.0
+offset_bottom = 95.0
+mouse_filter = 2
 texture = ExtResource("3_panel")
 patch_margin_left = 16
 patch_margin_top = 16
@@ -48,6 +58,7 @@ offset_bottom = 38.0
 theme_override_colors/font_color = Color(0.968627, 0.945098, 0.890196, 1)
 theme_override_font_sizes/font_size = 18
 text = "P1 (你)：¥8000"
+mouse_filter = 2
 
 [node name="BadgeSprite" type="TextureRect" parent="Root/PlayerBarP1"]
 offset_left = 254.0
@@ -57,12 +68,15 @@ offset_bottom = 52.0
 texture = SubResource("Atlas_badge")
 texture_filter = 1
 expand_mode = 1
+mouse_filter = 2
 
 [node name="PlayerBarP2" type="NinePatchRect" parent="Root"]
+visible = false
 offset_left = 960.0
 offset_top = 16.0
 offset_right = 1260.0
 offset_bottom = 90.0
+mouse_filter = 2
 texture = ExtResource("3_panel")
 patch_margin_left = 16
 patch_margin_top = 16
@@ -77,11 +91,12 @@ offset_bottom = 38.0
 theme_override_colors/font_color = Color(0.988235, 0.870588, 0.517647, 1)
 theme_override_font_sizes/font_size = 18
 text = "P2 (青柠)：¥8000"
+mouse_filter = 2
 
 [node name="HudOpponentCard" type="Control" parent="Root"]
-offset_left = 848.0
+offset_left = 908.0
 offset_top = 6.0
-offset_right = 952.0
+offset_right = 1012.0
 offset_bottom = 110.0
 mouse_filter = 2
 
@@ -106,51 +121,55 @@ mouse_filter = 2
 [node name="QingningPortraitUI" parent="Root/HudOpponentCard/AvatarFrameBorder/AvatarClipBox" instance=ExtResource("6_portrait")]
 
 [node name="TurnLabel" type="Label" parent="Root"]
-offset_left = 24.0
-offset_top = 98.0
-offset_right = 480.0
-offset_bottom = 134.0
+offset_left = 174.0
+offset_top = 103.0
+offset_right = 630.0
+offset_bottom = 139.0
 theme_override_colors/font_color = Color(0.784314, 0.733333, 0.847059, 1)
 theme_override_font_sizes/font_size = 20
 text = "当前回合：-"
+mouse_filter = 2
 
-[node name="DiceLabel" type="Label" parent="Root"]
-offset_left = 508.0
-offset_top = 22.0
-offset_right = 690.0
-offset_bottom = 58.0
-theme_override_colors/font_color = Color(0.968627, 0.945098, 0.890196, 1)
-theme_override_font_sizes/font_size = 20
-text = "骰子点数：-"
+[node name="DiceGlow" type="TextureRect" parent="Root"]
+offset_left = 560.0
+offset_top = 280.0
+offset_right = 720.0
+offset_bottom = 440.0
+texture = ExtResource("7_glow")
+mouse_filter = 2
 
 [node name="DiceFace" type="TextureRect" parent="Root"]
-offset_left = 696.0
-offset_top = 12.0
-offset_right = 756.0
-offset_bottom = 72.0
+offset_left = 598.0
+offset_top = 298.0
+offset_right = 682.0
+offset_bottom = 382.0
 texture = SubResource("Atlas_dice")
 texture_filter = 1
 expand_mode = 1
-pivot_offset = Vector2(30, 30)
+pivot_offset = Vector2(42, 42)
+mouse_filter = 2
 
-[node name="DicePanelBg" type="NinePatchRect" parent="Root"]
-offset_left = 1006.0
-offset_top = 606.0
-offset_right = 1250.0
-offset_bottom = 692.0
-texture = ExtResource("3_panel")
-patch_margin_left = 16
-patch_margin_top = 16
-patch_margin_right = 16
-patch_margin_bottom = 16
+[node name="DiceLabel" type="Label" parent="Root"]
+offset_left = 560.0
+offset_top = 386.0
+offset_right = 720.0
+offset_bottom = 418.0
+horizontal_alignment = 1
+theme_override_colors/font_color = Color(0.988235, 0.870588, 0.517647, 1)
+theme_override_font_sizes/font_size = 18
+text = "骰子点数：-"
+mouse_filter = 2
 
-[node name="RollButton" type="Button" parent="Root"]
-offset_left = 1026.0
-offset_top = 618.0
-offset_right = 1230.0
-offset_bottom = 680.0
-theme_override_font_sizes/font_size = 22
-text = "掷骰子 (Roll)"
+[node name="RollHintLabel" type="Label" parent="Root"]
+offset_left = 520.0
+offset_top = 420.0
+offset_right = 760.0
+offset_bottom = 448.0
+horizontal_alignment = 1
+theme_override_colors/font_color = Color(0.784314, 0.733333, 0.847059, 1)
+theme_override_font_sizes/font_size = 14
+text = ""
+mouse_filter = 2
 
 [node name="PropertyPanel" type="NinePatchRect" parent="Root"]
 offset_left = 440.0

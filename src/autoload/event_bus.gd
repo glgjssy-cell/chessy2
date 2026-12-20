@@ -6,11 +6,11 @@ extends Node
 # Phase 1：核心回合流程信号（保持不变）
 # -----------------------------------------------------------------------------
 
-## 新回合开始。UI 用它更新回合文本并决定掷骰按钮是否可用。
+## 新回合开始。UI 用它更新回合文本并刷新点击掷骰提示。
 signal turn_started(player_id: int, player_name: String, is_ai: bool)
 
-## 人类玩家点击掷骰按钮（由 HUD 发出，等待状态机接收）。
-signal roll_button_pressed()
+## 人类玩家请求掷骰（HUD 全屏点击区发出，等待状态机接收）。
+signal roll_requested()
 
 ## 骰子已结算。UI 用它显示点数。
 signal dice_rolled(player_id: int, value: int)
@@ -66,7 +66,7 @@ signal portrait_state_requested(state_id: String)
 signal pawn_emotion_requested(player_id: int, emotion: String)
 
 # -----------------------------------------------------------------------------
-# Phase 3：道具卡 / 特殊功能格 / 好感度信号
+# Phase 3：道具卡 / 特殊功能格 / 兴奋值信号
 # -----------------------------------------------------------------------------
 
 ## 玩家手牌发生变化（发牌、用卡后广播），card_ids 为当前手牌的有序快照。
@@ -84,14 +84,14 @@ signal player_status_updated(player_id: int, skip_turns: int, has_shield: bool)
 ## 抽中命运事件，供表现层弹出事件卡片浮层。
 signal chance_event_triggered(player_id: int, title: String, description: String)
 
-## 对手好感度变化（DialogueManager 广播，供好感度槽与飘字刷新）。
-signal affection_changed(new_affection: int, delta: int)
+## 对手兴奋值变化（DialogueManager 广播，供兴奋条与飘字刷新）。
+signal excitement_changed(new_excitement: int, delta: int)
 
 ## 进入 / 退出路障选格模式（HUD 发，BoardView 监听并高亮可放置格）。
 signal roadblock_select_mode_changed(active: bool)
 ## BoardView 在选格模式下拾取到目标格后回传（HUD 收到后发 card_use_requested）。
 signal roadblock_target_picked(tile_id: int)
-## 进入 / 退出掷骰前自由行动阶段（StatePreRoll 发，HUD 用它启用手牌栏与掷骰按钮）。
+## 进入 / 退出掷骰前自由行动阶段（StatePreRoll 发，HUD 用它启用手牌栏与点击掷骰）。
 signal pre_roll_phase_changed(active: bool)
 
 # -----------------------------------------------------------------------------

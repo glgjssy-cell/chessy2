@@ -1,7 +1,7 @@
 class_name StateLanded
 extends TurnState
 ## 落点结算：特殊功能格 / 无主购买 / 自有升级 / 对手过路费 + 情感对话。
-## Phase 3：医院禁足、命运事件、免租护盾抵消、先对话后扣款（求情/高好感折扣）。
+## Phase 3：监狱禁足、命运事件、免租护盾抵消、先对话后扣款（求情折扣）。
 
 func enter(_context: Dictionary = {}) -> void:
 	var p: PlayerState = fsm.get_active_player()
@@ -14,11 +14,14 @@ func enter(_context: Dictionary = {}) -> void:
 		return
 
 	match config.tile_type:
-		TileConfig.TileType.HOSPITAL:
-			await _handle_hospital(p)
+		TileConfig.TileType.PRISON:
+			await _handle_prison(p)
 			return
 		TileConfig.TileType.CHANCE:
 			await _handle_chance(p)
+			return
+		TileConfig.TileType.SHOP:
+			await _handle_shop(p)
 			return
 		TileConfig.TileType.PROPERTY:
 			pass
@@ -38,13 +41,22 @@ func enter(_context: Dictionary = {}) -> void:
 	if continue_to_end and fsm.current_state == self:
 		fsm.transition_to(&"StateTurnEnd")
 
-## 医院禁足格：设置 1 回合跳过，吐槽后结束回合（下一回合由 StateTurnStart 消费）。
-func _handle_hospital(p: PlayerState) -> void:
+## 商店格：仅「掷骰走入并停留」触发（出生不经过本状态）。
+## AI 当前按空白格放行；人类打开商店 UI 并 await 至关闭，保证回合不 soft-lock。
+func _handle_shop(p: PlayerState) -> void:
+	if fsm.shop_tile != null:
+		await fsm.shop_tile.resolve_landed(p)
+	if fsm.current_state != self:
+		return
+	fsm.transition_to(&"StateTurnEnd")
+
+## 监狱禁足格：设置 1 回合跳过，吐槽后结束回合（下一回合由 StateTurnStart 消费）。
+func _handle_prison(p: PlayerState) -> void:
 	p.skip_turns = 1
-	p.is_hospitalized = true
+	p.is_imprisoned = true
 	EventBus.player_status_updated.emit(p.player_id, p.skip_turns, p.has_rent_shield)
 	await DialogueManager.trigger_and_await(
-		DialogueRule.TriggerType.HOSPITAL_STAY,
+		DialogueRule.TriggerType.PRISON_STAY,
 		{"actor_is_ai": 1 if p.is_ai else 0}
 	)
 	if fsm.current_state != self:
@@ -145,7 +157,7 @@ func _handle_toll(p: PlayerState, config: TileConfig, runtime: TileRuntime) -> b
 	if owner != null:
 		EventBus.pawn_emotion_requested.emit(owner.player_id, "happy")
 
-	# 先对话后扣款：选项可回传 discount_30 / rival_mercy_30
+	# 先对话后扣款：选项可回传 discount_30
 	var effect_tag: String = await DialogueManager.trigger_and_await(
 		DialogueRule.TriggerType.TOLL_PAID,
 		{"actor_is_ai": 1 if p.is_ai else 0, "toll_ratio": ratio}
@@ -154,9 +166,9 @@ func _handle_toll(p: PlayerState, config: TileConfig, runtime: TileRuntime) -> b
 		return false
 
 	var actual_toll: int = raw_toll
-	if effect_tag == "discount_30" or effect_tag == "rival_mercy_30":
+	if effect_tag == "discount_30":
 		actual_toll = int(float(raw_toll) * 0.7)
-		# 心软让利：P1 喜悦，青柠回归常态温柔贴片。
+		# 求情让利：P1 喜悦，青柠回归常态温柔贴片。
 		EventBus.portrait_state_requested.emit("touched")
 		EventBus.pawn_emotion_requested.emit(p.player_id, "happy")
 		if owner != null and owner.is_ai:

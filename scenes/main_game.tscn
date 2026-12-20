@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=16 format=3]
 
 [ext_resource type="Script" path="res://src/main_game.gd" id="1_main"]
 [ext_resource type="Script" path="res://src/entities/board_view.gd" id="2_board"]
@@ -13,6 +13,8 @@
 [ext_resource type="Script" path="res://src/ui/dialogue_overlay.gd" id="11_overlay"]
 [ext_resource type="Texture2D" path="res://assets/sprites/ui/bg_tabletop.webp" id="12_bg"]
 [ext_resource type="PackedScene" path="res://scenes/ui/challenge_overlay.tscn" id="13_challenge"]
+[ext_resource type="PackedScene" path="res://scenes/ui/bond_gauge_ui.tscn" id="14_bond"]
+[ext_resource type="PackedScene" path="res://scenes/ui/shop_ui.tscn" id="15_shop"]
 
 [node name="MainGame" type="Node2D"]
 script = ExtResource("1_main")
@@ -41,12 +43,22 @@ script = ExtResource("2_board")
 [node name="ObjectsLayer" type="Node2D" parent="BoardView"]
 y_sort_enabled = true
 
+[node name="PawnsLayer" type="Node2D" parent="BoardView"]
+y_sort_enabled = true
+
 [node name="HudPanel" parent="." instance=ExtResource("3_hud")]
+
+[node name="BondGaugeUI" parent="." instance=ExtResource("14_bond")]
 
 [node name="DialogueOverlay" type="CanvasLayer" parent="."]
 script = ExtResource("11_overlay")
 
 [node name="ChallengeOverlayLayer" parent="." instance=ExtResource("13_challenge")]
+
+[node name="ShopOverlayLayer" type="CanvasLayer" parent="."]
+layer = 10
+
+[node name="ShopUI" parent="ShopOverlayLayer" instance=ExtResource("15_shop")]
 
 [node name="TurnStateMachine" type="Node" parent="."]
 script = ExtResource("4_fsm")

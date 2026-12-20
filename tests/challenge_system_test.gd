@@ -129,6 +129,43 @@ func _test_data_layer() -> void:
 		return
 	print("[TEST] 骰子资源与非对称词条加载正常")
 
+	# 战败入狱落点：从当前格向前遍历到第一座监狱（6/18），含跨圈。
+	var jail_probe: PlayerState = PlayerState.new(99, "JailProbe", true, Color.WHITE, 0)
+	for jail_case: Array in [[5, 6], [3, 6], [6, 18], [10, 18], [20, 6]]:
+		jail_probe.current_tile_id = int(jail_case[0])
+		var landed: int = _manager.board.send_to_jail_tile(jail_probe)
+		if landed != int(jail_case[1]):
+			printerr("[FAIL] 战败入狱落点错误 from=", jail_case[0],
+				" expected=", jail_case[1], " actual=", landed)
+			_failed = true
+			break
+	if _failed:
+		quit(1)
+		return
+	print("[TEST] 战败入狱：前方第一座监狱（含跨圈）落点正确")
+
+	# 出生点：玩家 0 号格 / 青柠 12 号格，棋子视图也须各自落在对应格上。
+	if _fsm.players[0].current_tile_id != 0 or _fsm.players[1].current_tile_id != 12:
+		printerr("[FAIL] 出生格错误：玩家=", _fsm.players[0].current_tile_id,
+			" 青柠=", _fsm.players[1].current_tile_id)
+		_failed = true
+	else:
+		var board: Node = _main.get_node("BoardView")
+		var pawns: Dictionary = board.get("pawn_actors")
+		var tile_nodes: Dictionary = board.get("tile_nodes")
+		var pawn1: Node2D = pawns[1] as Node2D
+		var pawn2: Node2D = pawns[2] as Node2D
+		var tile0: Node2D = tile_nodes[0] as Node2D
+		var tile12: Node2D = tile_nodes[12] as Node2D
+		if (pawn1.position - (tile0.position + pawn1.slot_offset)).length() > 0.01 \
+			or (pawn2.position - (tile12.position + pawn2.slot_offset)).length() > 0.01:
+			printerr("[FAIL] 棋子视图未落在各自出生格")
+			_failed = true
+	if _failed:
+		quit(1)
+		return
+	print("[TEST] 出生点：玩家第 0 格，青柠第 12 格，棋子视图一致")
+
 func _test_case1_skip_all() -> void:
 	_reset_board()
 	var p1: PlayerState = _fsm.players[0]
@@ -231,6 +268,11 @@ func _test_case5_jail_circuit_breaker() -> void:
 		_failed = true
 		quit(1)
 		return
+	if p1.current_tile_id != 6:
+		printerr("[FAIL] 用例5：战败未进入前方第一座监狱(6)，实际 tile=", p1.current_tile_id)
+		_failed = true
+		quit(1)
+		return
 	if _prompt_count != 1:
 		printerr("[FAIL] 用例5：入狱后仍询问了同格下一名角色")
 		_failed = true
@@ -307,7 +349,7 @@ func _reset_board() -> void:
 		player.is_in_jail = false
 		player.jail_turns = 0
 		player.skip_turns = 0
-		player.is_hospitalized = false
+		player.is_imprisoned = false
 		player.has_rent_shield = false
 		player.is_challenge_immune = false
 		player.forced_dice_value = 0

@@ -4,7 +4,7 @@ extends SceneTree
 
 var _main: Node
 var _fsm: Node
-var _roll_button: Button
+var _roll_catcher: Control
 var _confirm_button: Button
 var _continue_button: Button
 var _property_panel: Control
@@ -18,7 +18,7 @@ func _initialize() -> void:
 	_main = scene.instantiate()
 	root.add_child(_main)
 	_fsm = _main.get_node("TurnStateMachine")
-	_roll_button = _main.get_node("HudPanel/Root/RollButton") as Button
+	_roll_catcher = _main.get_node("HudPanel/Root/RollClickCatcher") as Control
 	_confirm_button = _main.get_node("HudPanel/Root/PropertyPanel/ConfirmButton") as Button
 	_property_panel = _main.get_node("HudPanel/Root/PropertyPanel") as Control
 	_match_end_panel = _main.get_node("HudPanel/Root/MatchEndPanel") as Control
@@ -44,14 +44,21 @@ func _process(_delta: float) -> bool:
 	if _property_panel.visible:
 		_confirm_button.pressed.emit()
 
+	# 商店格：代点「离开商店」释放落点 await，避免测试假卡死。
+	var shop_ui: Control = _main.get_node("ShopOverlayLayer/ShopUI") as Control
+	if shop_ui != null and shop_ui.visible:
+		var leave: Button = shop_ui.find_child("LeaveButton", true, false) as Button
+		if leave != null:
+			leave.pressed.emit()
+
 	var state_name: String = ""
 	if _fsm.current_state != null:
 		state_name = String(_fsm.current_state.name)
 
 	if state_name == "StatePreRoll":
 		var p: PlayerState = _fsm.get_active_player()
-		if not p.is_ai and not _roll_button.disabled:
-			_roll_button.pressed.emit()
+		if not p.is_ai and _roll_catcher.mouse_filter == Control.MOUSE_FILTER_STOP:
+			_click_roll()
 
 	if state_name == "StateMoving" and _last_state != "StateMoving":
 		_roll_count += 1
@@ -69,3 +76,10 @@ func _process(_delta: float) -> bool:
 		quit(0)
 		return true
 	return false
+
+func _click_roll() -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = true
+	ev.position = Vector2(10.0, 10.0)
+	_roll_catcher.emit_signal("gui_input", ev)

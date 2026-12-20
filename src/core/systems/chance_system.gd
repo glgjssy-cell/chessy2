@@ -45,7 +45,7 @@ static func execute_random_chance(player: PlayerState, economy: EconomySystem) -
 			description = "你一个踉跄扭伤了脚踝，下回合得原地休养（跳过 1 次行动）。"
 			is_negative = true
 			player.skip_turns = 1
-			player.is_hospitalized = true
+			player.is_imprisoned = true
 			EventBus.player_status_updated.emit(
 				player.player_id, player.skip_turns, player.has_rent_shield
 			)

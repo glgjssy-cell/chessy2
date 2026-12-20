@@ -4,6 +4,8 @@ extends CanvasLayer
 ## Phase 3：底部手牌栏、遥控骰子选点面板、状态徽章、命运事件浮层、路障选格提示。
 ## 【DirA 美术接入】黑曜石丝绒九宫格底板 + 亮色字体迁移；骰子图集切帧演出；
 ## 三张暗黑塔罗手牌用 TextureButton 承载，附悬停上浮/微倾动画。
+## 【交互改版】取消独立掷骰按钮：人类掷骰前阶段点击屏幕任意非交互区域即请求掷骰；
+## 屏幕中央展示骰子并在掷骰时原地播放滚动动画（背景喷泉已移除）。
 
 const COLOR_BODY: Color = Color("#F7F1E3")   # 暖象牙白：核心正文
 const COLOR_GOLD: Color = Color("#FCDE84")   # 璀璨烫金：标题强调
@@ -15,7 +17,8 @@ const TEX_CARD_SHIELD: Texture2D = preload("res://assets/sprites/ui/card_rent_sh
 
 @onready var turn_label: Label = $Root/TurnLabel
 @onready var dice_label: Label = $Root/DiceLabel
-@onready var roll_button: Button = $Root/RollButton
+@onready var roll_catcher: Control = $Root/RollClickCatcher
+@onready var roll_hint: Label = $Root/RollHintLabel
 @onready var p1_label: Label = $Root/PlayerBarP1/P1Label
 @onready var p2_label: Label = $Root/PlayerBarP2/P2Label
 ## Batch 3：右上角常驻头像，复用同一套 8 状态立绘节点树。
@@ -37,6 +40,12 @@ var _hand_enabled: bool = false
 var _hand_cards: Array[String] = []
 var _is_jailed: bool = false
 var _jail_remaining: int = 0
+
+# --- 点击掷骰的状态门控 ---
+var _pre_roll_active: bool = false
+var _modal_active: bool = false
+var _select_mode: bool = false
+var _roll_requested: bool = false
 
 # --- Phase 3 代码构建的控件 ---
 var _hand_hint: Label
@@ -80,7 +89,8 @@ func _ready() -> void:
 	EventBus.roadblock_select_mode_changed.connect(_on_select_mode_changed)
 	EventBus.pre_roll_phase_changed.connect(_on_pre_roll_phase_changed)
 
-	roll_button.pressed.connect(_on_roll_button_pressed)
+	roll_catcher.gui_input.connect(_on_roll_catcher_gui_input)
+	_refresh_roll_catcher()
 	confirm_button.pressed.connect(func() -> void: _answer_property(true))
 	cancel_button.pressed.connect(func() -> void: _answer_property(false))
 	restart_button.pressed.connect(_on_restart_pressed)
@@ -94,13 +104,14 @@ func _build_phase3_ui() -> void:
 
 	# 资产栏下方的状态徽章文字：[护盾生效中] / [休养跳过: N]
 	_status_label = Label.new()
-	_status_label.offset_left = 24.0
-	_status_label.offset_top = 100.0
-	_status_label.offset_right = 340.0
-	_status_label.offset_bottom = 128.0
+	_status_label.offset_left = 174.0
+	_status_label.offset_top = 105.0
+	_status_label.offset_right = 490.0
+	_status_label.offset_bottom = 133.0
 	_status_label.add_theme_font_size_override("font_size", 14)
 	_status_label.add_theme_color_override("font_color", COLOR_MUTED)
 	_status_label.text = ""
+	_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_status_label)
 
 	# 底部暗黑塔罗手牌栏（原生 120x160，间距 10px，底边中心为动画轴心）
@@ -112,10 +123,12 @@ func _build_phase3_ui() -> void:
 	_hand_hint.add_theme_font_size_override("font_size", 14)
 	_hand_hint.add_theme_color_override("font_color", COLOR_MUTED)
 	_hand_hint.text = "道具卡（仅掷骰前可用）："
+	_hand_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_hand_hint)
 
 	_hand_box = Control.new()
 	_hand_box.position = Vector2(24.0, 546.0)
+	_hand_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_hand_box)
 	_rebuild_hand_buttons(_hand_cards)
 
@@ -126,6 +139,7 @@ func _build_phase3_ui() -> void:
 	_dice_panel.offset_right = 840.0
 	_dice_panel.offset_bottom = 208.0
 	_dice_panel.visible = false
+	_dice_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_dice_panel)
 	var dice_vbox: VBoxContainer = VBoxContainer.new()
 	_dice_panel.add_child(dice_vbox)
@@ -173,7 +187,8 @@ func _build_phase3_ui() -> void:
 func _on_turn_started(_player_id: int, player_name: String, is_ai: bool) -> void:
 	turn_label.text = "当前回合：" + player_name
 	_is_human_turn = not is_ai
-	roll_button.disabled = is_ai
+	_roll_requested = false
+	_refresh_roll_catcher()
 	if hud_avatar != null:
 		hud_avatar.set_portrait_state("normal")
 
@@ -191,15 +206,46 @@ func _on_money_changed(player_id: int, _old_cash: int, new_cash: int, _reason: S
 	elif player_id == 2:
 		p2_label.text = "P2 (" + DialogueManager.ai_display_name + ")：¥" + str(new_cash)
 
-func _on_roll_button_pressed() -> void:
-	roll_button.disabled = true
-	EventBus.roll_button_pressed.emit()
+## 全屏点击区收到 GUI 输入：只接受左键按下，且必须通过状态门控。
+func _on_roll_catcher_gui_input(event: InputEvent) -> void:
+	if not (event is InputEventMouseButton):
+		return
+	var mouse_event: InputEventMouseButton = event as InputEventMouseButton
+	if not mouse_event.pressed or mouse_event.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if not _can_roll_by_click():
+		return
+	_roll_requested = true
+	_refresh_roll_catcher()
+	EventBus.roll_requested.emit()
+
+func _can_roll_by_click() -> bool:
+	return (
+		_is_human_turn
+		and _pre_roll_active
+		and not _modal_active
+		and not _select_mode
+		and not _roll_requested
+		and not _dice_panel.visible
+		and not property_panel.visible
+		and not match_end_panel.visible
+	)
+
+## 仅在可掷骰时让点击区吞掉鼠标事件；其余时候放行给卡牌/地块等交互控件。
+func _refresh_roll_catcher() -> void:
+	var can_roll: bool = _can_roll_by_click()
+	roll_catcher.mouse_filter = (
+		Control.MOUSE_FILTER_STOP if can_roll else Control.MOUSE_FILTER_IGNORE
+	)
+	roll_hint.text = "点击任意空白处掷骰" if can_roll else ""
 
 func _on_modal_started(_lines: Array[Dictionary]) -> void:
-	roll_button.disabled = true
+	_modal_active = true
+	_refresh_roll_catcher()
 
 func _on_modal_completed() -> void:
-	roll_button.disabled = not _is_human_turn or not _hand_enabled
+	_modal_active = false
+	_refresh_roll_catcher()
 
 func _on_property_decision_requested(
 	_player_id: int, tile_id: int, is_upgrade: bool, cost: int
@@ -209,15 +255,18 @@ func _on_property_decision_requested(
 	property_title.text = tile_name + ("\n是否升级房屋？" if is_upgrade else "\n是否购买？")
 	property_cost.text = "费用：¥" + str(cost)
 	property_panel.visible = true
+	_refresh_roll_catcher()
 
 func _answer_property(accepted: bool) -> void:
 	property_panel.visible = false
+	_refresh_roll_catcher()
 	EventBus.property_decision_made.emit(accepted)
 
 func _on_match_ended(winner_id: int, winner_name: String) -> void:
-	roll_button.disabled = true
+	_roll_requested = true
 	result_label.text = "对局结束！\n获胜者：" + winner_name + "（P" + str(winner_id) + "）"
 	match_end_panel.visible = true
+	_refresh_roll_catcher()
 
 func _on_restart_pressed() -> void:
 	get_tree().reload_current_scene()
@@ -311,11 +360,14 @@ func _animate_card(card: Control, hover: bool) -> void:
 
 func _on_pre_roll_phase_changed(active: bool) -> void:
 	_hand_enabled = active and _is_human_turn
+	_pre_roll_active = active and _is_human_turn
+	if active:
+		_roll_requested = false
 	_dice_panel.visible = false
 	for child: Node in _hand_box.get_children():
 		if child is TextureButton:
 			(child as TextureButton).disabled = not _hand_enabled
-	roll_button.disabled = not _hand_enabled
+	_refresh_roll_catcher()
 
 func _on_card_button_pressed(card_id: String) -> void:
 	if not _hand_enabled:
@@ -326,6 +378,7 @@ func _on_card_button_pressed(card_id: String) -> void:
 	match config.needs_param:
 		"dice_1_6":
 			_dice_panel.visible = true
+			_refresh_roll_catcher()
 		"tile_id":
 			_hand_hint.text = "请点击棋盘上任意格子放置路障（右键取消）"
 			EventBus.roadblock_select_mode_changed.emit(true)
@@ -336,6 +389,7 @@ func _on_card_button_pressed(card_id: String) -> void:
 
 func _on_dice_value_pressed(value: int) -> void:
 	_dice_panel.visible = false
+	_refresh_roll_catcher()
 	EventBus.card_use_requested.emit("remote_dice", value)
 
 func _on_roadblock_target_picked(tile_id: int) -> void:
@@ -343,9 +397,11 @@ func _on_roadblock_target_picked(tile_id: int) -> void:
 	EventBus.card_use_requested.emit("roadblock", tile_id)
 
 func _on_select_mode_changed(active: bool) -> void:
+	_select_mode = active
 	if not active:
 		_hand_hint.text = "道具卡（仅掷骰前可用）："
 		_dice_panel.visible = false
+	_refresh_roll_catcher()
 
 var _has_shield: bool = false
 var _skip_turns: int = 0

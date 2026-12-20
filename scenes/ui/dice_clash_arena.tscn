@@ -66,6 +66,16 @@ text = "防守方"
 horizontal_alignment = 1
 vertical_alignment = 1
 
+[node name="SurrenderRow" type="HBoxContainer" parent="Root/ContractTablePanel/ContentVBox"]
+alignment = 1
+
+[node name="SurrenderHint" type="Label" parent="Root/ContractTablePanel/ContentVBox/SurrenderRow"]
+text = ""
+
+[node name="SurrenderButton" type="Button" parent="Root/ContractTablePanel/ContentVBox/SurrenderRow"]
+custom_minimum_size = Vector2(240, 40)
+text = "主动认输 · 上贡 ¥300"
+
 [node name="DiceTrayZone" type="HBoxContainer" parent="Root/ContractTablePanel/ContentVBox"]
 custom_minimum_size = Vector2(0, 120)
 alignment = 1

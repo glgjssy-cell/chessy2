@@ -10,7 +10,7 @@ var pawn_color: Color = Color.WHITE
 var current_tile_id: int = 0
 var cash: int = 8000
 var is_bankrupt: bool = false
-var skip_turns: int = 0                 # Phase 3：医院禁足剩余跳过回合数（Phase 2 已预留）
+var skip_turns: int = 0                 # Phase 3：监狱禁足剩余跳过回合数（Phase 2 已预留）
 var owned_tile_ids: Array[int] = []
 
 # --- Phase 3：道具卡与临时 Buff ---
@@ -21,14 +21,14 @@ var has_rent_shield: bool = false        # 免租护盾：抵消下一次踩中�
 # --- 路过挑战 / 扩展掷骰博弈字段 ---
 var is_in_jail: bool = false
 var jail_turns: int = 0                  # 入狱后需跳过的回合数
-var is_hospitalized: bool = false        # 与 skip_turns 同步的休眠豁免标记
+var is_imprisoned: bool = false        # 与 skip_turns 同步的休眠豁免标记
 var is_challenge_immune: bool = false    # 契约豁免：过滤阶段直接剔除
 var challenge_die: CustomDieResource     # 角色专属六面骰（由 main_game 注入）
 
 # --- 人格化叙事字段 ---
 var character_id: String = "human"
 var current_emotion: String = "normal"
-var affection: int = 0            # 玩家与该角色的情感羁绊值
+var excitement: int = 0           # 玩家与该角色的兴奋值（0~100）
 
 func _init(
 	p_id: int,
@@ -53,7 +53,7 @@ func has_status(status: StringName) -> bool:
 			return has_rent_shield
 		&"in_jail":
 			return is_in_jail
-		&"hospitalized":
-			return is_hospitalized or skip_turns > 0
+		&"imprisoned":
+			return is_imprisoned or skip_turns > 0
 		_:
 			return false

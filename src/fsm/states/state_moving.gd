@@ -5,6 +5,8 @@ extends TurnState
 ## 一旦发起挑战即作废剩余步数；挑战若导致入狱/离格，则熔断后续目标与原格落点结算。
 ## 原有路障截停、途经起点发薪、遥控骰子定点逻辑全部保留。
 
+const PRISON_TOLL_BY_QINGNING: int = 300
+
 @export var allow_challenge_on_final_step: bool = false  # 默认仅「途经（剩余步数 > 0）」触发路过挑战
 
 var _mover_id: int = -1
@@ -74,6 +76,11 @@ func _walk_step_by_step(p: PlayerState, total_steps: int) -> void:
 		p.current_tile_id = next_tile_id
 		var is_passing: bool = step_idx < total_steps - 1
 
+		# 青柠踏入监狱格：若人类玩家仍在狱中，直接夺取其 ¥300。
+		await _apply_prison_toll_if_any(p, next_tile_id)
+		if fsm.current_state != self:
+			return
+
 		# 途经或落在起点：只发一次工资（保留原「经过起点领薪」语义）。
 		if next_tile_id == 0 and not _start_salary_paid:
 			_start_salary_paid = true
@@ -107,6 +114,33 @@ func _walk_step_by_step(p: PlayerState, total_steps: int) -> void:
 				if did_challenge:
 					_challenge_tile_id = next_tile_id
 					return
+
+## 青柠路过监狱且人类玩家仍在狱中：夺取玩家 ¥300，原告破产则进入终局。
+func _apply_prison_toll_if_any(mover: PlayerState, tile_id: int) -> void:
+	if not mover.is_ai or mover.character_id != "char_rival_qingning":
+		return
+	var config: TileConfig = fsm.board_data.get(tile_id) as TileConfig
+	if config == null or config.tile_type != TileConfig.TileType.PRISON:
+		return
+
+	var victim: PlayerState = null
+	for player: PlayerState in fsm.players:
+		if player == null or player.is_ai or player.is_bankrupt:
+			continue
+		if player.is_in_jail or player.is_imprisoned or player.skip_turns > 0:
+			victim = player
+			break
+	if victim == null or victim.cash <= 0:
+		return
+
+	fsm.economy.add_cash(mover, PRISON_TOLL_BY_QINGNING, "路过监狱搜刮")
+	EventBus.portrait_state_requested.emit("taunt_finger")
+	EventBus.pawn_emotion_requested.emit(victim.player_id, "shock")
+	var survived: bool = fsm.economy.deduct_cash(
+		victim, PRISON_TOLL_BY_QINGNING, "狱中被青柠搜刮"
+	)
+	if not survived:
+		fsm.transition_to(&"StateMatchOver")
 
 func _on_pawn_move_completed(player_id: int, _final_tile_id: int) -> void:
 	if player_id == _mover_id:

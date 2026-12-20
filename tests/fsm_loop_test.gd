@@ -5,7 +5,7 @@ extends SceneTree
 
 var _main: Node
 var _fsm: Node
-var _button: Button
+var _catcher: Control
 var _last_state: String = ""
 var _roll_count: int = 0
 var _turn_count: int = 0
@@ -17,7 +17,7 @@ func _initialize() -> void:
 	_main = main_scene.instantiate()
 	root.add_child(_main)
 	_fsm = _main.get_node("TurnStateMachine")
-	_button = _main.get_node("HudPanel/Root/RollButton") as Button
+	_catcher = _main.get_node("HudPanel/Root/RollClickCatcher") as Control
 	print("[TEST] 主场景已加载，开始自动回合测试")
 
 func _process(_delta: float) -> bool:
@@ -54,15 +54,22 @@ func _process(_delta: float) -> bool:
 		var confirm: Button = _main.get_node("HudPanel/Root/PropertyPanel/ConfirmButton") as Button
 		confirm.pressed.emit()
 
+	# 商店格：人类踩中后会自动开商店，测试需代点「离开商店」释放 await，避免假卡死。
+	var shop_ui: Control = _main.get_node("ShopOverlayLayer/ShopUI") as Control
+	if shop_ui != null and shop_ui.visible:
+		var leave: Button = shop_ui.find_child("LeaveButton", true, false) as Button
+		if leave != null:
+			leave.pressed.emit()
+
 	var state_name: String = ""
 	if _fsm.current_state != null:
 		state_name = String(_fsm.current_state.name)
 
-	# 人类的掷骰前阶段：自动点击（按钮点击后立即置灰，天然防重复）
+	# 人类的掷骰前阶段：模拟点击屏幕空白处（点击后门控立即关闭，天然防重复）
 	if state_name == "StatePreRoll":
 		var p: PlayerState = _fsm.get_active_player()
-		if not p.is_ai and not _button.disabled:
-			_button.pressed.emit()
+		if not p.is_ai and _catcher.mouse_filter == Control.MOUSE_FILTER_STOP:
+			_click_roll()
 
 	# 用状态切换计数，避免依赖信号连接时序
 	if state_name == "StateMoving" and _last_state != "StateMoving":
@@ -79,3 +86,10 @@ func _process(_delta: float) -> bool:
 		quit(0)
 		return true
 	return false
+
+func _click_roll() -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = true
+	ev.position = Vector2(10.0, 10.0)
+	_catcher.emit_signal("gui_input", ev)

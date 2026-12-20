@@ -22,21 +22,17 @@ const EMOTION_COLORS: Dictionary = {
 # DirA 语义色板（文档 5.1）
 const COLOR_BODY: Color = Color("#F7F1E3")    # 暖象牙白：正文
 const COLOR_GOLD: Color = Color("#FCDE84")    # 璀璨烫金：标题强调
-const COLOR_MUTED: Color = Color("#C8BBD8")   # 冷雾紫银：次级辅助
 const COLOR_WARN: Color = Color("#FF6B7A")    # 霓虹绯红：破产/扣费告警
-const COLOR_GAIN: Color = Color("#9BE85D")    # 青柠绿：羁绊增益
+const COLOR_GAIN: Color = Color("#9BE85D")    # 青柠绿：兴奋增益
 const COLOR_BARK: Color = Color("#FCE8EE")    # 微粉珍珠白：吐槽台词
 
 const BUBBLE_TEX: Texture2D = preload("res://assets/sprites/ui/ui_bubble_bark_9p.png")
-const BADGE_TEX: Texture2D = preload("res://assets/sprites/ui/icon_status_badges.png")
 const PORTRAIT_SCENE: PackedScene = preload("res://scenes/ui/qingning_portrait_ui.tscn")
 
 var _root: Control
 var _rival_card: PanelContainer
 var _portrait_block: ColorRect
 var _emotion_label: Label
-var _affection_label: Label
-var _dom_badge: TextureRect
 var _bark_panel: PanelContainer
 var _bark_label: Label
 var _bark_timer: Timer
@@ -60,13 +56,12 @@ func _ready() -> void:
 	layer = 10
 	_build_ui()
 	EventBus.character_emotion_changed.connect(_on_character_emotion_changed)
-	EventBus.affection_changed.connect(_on_affection_changed)
+	EventBus.excitement_changed.connect(_on_excitement_changed)
 	EventBus.portrait_state_requested.connect(_on_portrait_state_requested)
 	EventBus.turn_started.connect(_on_turn_started)
 	DialogueManager.bark_triggered.connect(_on_bark_triggered)
 	DialogueManager.modal_started_ex.connect(_on_modal_started_ex)
 	_continue_button.pressed.connect(_on_continue_pressed)
-	_update_affection_label(DialogueManager.rival_affection)
 
 # -----------------------------------------------------------------------------
 # UI 构建
@@ -79,7 +74,7 @@ func _build_ui() -> void:
 	_root.theme = load("res://assets/fonts/cjk_theme.tres") as Theme
 	add_child(_root)
 
-	# 组件 A：右上角对手状态卡（含好感度槽与恶魔金翼支配之心徽章）
+	# 组件 A：右上角对手状态卡（情绪色条 + 情绪文字；兴奋槽已迁至左侧 BondGaugeUI 节点）
 	_rival_card = PanelContainer.new()
 	_rival_card.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_rival_card.offset_left = -300.0
@@ -108,25 +103,6 @@ func _build_ui() -> void:
 	_emotion_label.text = "🙂 平静"
 	_emotion_label.add_theme_color_override("font_color", COLOR_BODY)
 	card_vbox.add_child(_emotion_label)
-
-	var affection_row: HBoxContainer = HBoxContainer.new()
-	card_vbox.add_child(affection_row)
-	_affection_label = Label.new()
-	_affection_label.text = "羁绊值: 0 [普通]"
-	_affection_label.add_theme_font_size_override("font_size", 15)
-	_affection_label.add_theme_color_override("font_color", COLOR_MUTED)
-	affection_row.add_child(_affection_label)
-
-	# icon_status_badges 第 3 帧：恶魔金翼支配之心
-	var dom_atlas := AtlasTexture.new()
-	dom_atlas.atlas = BADGE_TEX
-	dom_atlas.region = Rect2(96, 0, 32, 32)
-	_dom_badge = TextureRect.new()
-	_dom_badge.texture = dom_atlas
-	_dom_badge.custom_minimum_size = Vector2(24.0, 24.0)
-	_dom_badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	dom_atlas.set_meta("dom", true)
-	affection_row.add_child(_dom_badge)
 
 	# 组件 A：轻量吐槽气泡（酒红暗紫金边九宫格，位于对手卡下方）
 	_bark_panel = PanelContainer.new()
@@ -241,9 +217,8 @@ func _apply_emotion(emotion: String) -> void:
 	_emotion_label.text = str(EMOJI.get(emotion, "🙂")) + " " + str(EMOTION_NAMES.get(emotion, "平静"))
 	_portrait_block.color = EMOTION_COLORS.get(emotion, Color(0.45, 0.72, 0.95))
 
-## 好感度刷新 + 飘字提示（+15 / -10）。
-func _on_affection_changed(new_affection: int, delta: int) -> void:
-	_update_affection_label(new_affection)
+## 兴奋值飘字提示（+15 / -10）；兴奋槽本身由 BondGaugeUI 节点独立承载。
+func _on_excitement_changed(_new_excitement: int, delta: int) -> void:
 	if delta == 0:
 		return
 	var float_label: Label = Label.new()
@@ -251,29 +226,13 @@ func _on_affection_changed(new_affection: int, delta: int) -> void:
 	float_label.add_theme_font_size_override("font_size", 24)
 	var float_color: Color = COLOR_GAIN if delta > 0 else COLOR_WARN
 	float_label.add_theme_color_override("font_color", float_color)
-	float_label.position = Vector2(1080.0, 320.0)
+	# 跟随左侧兴奋槽：贴在槽右侧向上飘散。
+	float_label.position = Vector2(112.0, 260.0)
 	_root.add_child(float_label)
 	var tween: Tween = create_tween()
 	tween.tween_property(float_label, "position", float_label.position + Vector2(0.0, -48.0), 0.8)
 	tween.tween_property(float_label, "modulate:a", 0.0, 0.4)
 	tween.tween_callback(func() -> void: float_label.queue_free())
-
-func _update_affection_label(value: int) -> void:
-	var mood: String = "普通"
-	if value >= 20:
-		mood = "友善"
-	elif value <= -20:
-		mood = "宿敌"
-	var sign: String = "+" if value > 0 else ""
-	_affection_label.text = "羁绊值: " + sign + str(value) + " [" + mood + "]"
-	# 支配度徽章随好感度反向着色：敌意越强蔷薇粉越亮。
-	var dominance: float = clampf(float(-value) / 100.0, 0.0, 1.0)
-	_dom_badge.modulate = Color(
-		1.0,
-		1.0 - dominance * 0.35,
-		1.0 - dominance * 0.15,
-		0.55 + dominance * 0.45
-	)
 
 func _on_bark_triggered(speaker_name: String, emotion: String, text: String) -> void:
 	_apply_emotion(emotion)
@@ -392,7 +351,7 @@ func _clear_choice_buttons() -> void:
 		_choice_vbox.remove_child(child)
 		child.queue_free()
 
-## 玩家点击选项：清除按钮 -> 展示对手差分回应 -> 通知 DialogueManager 结算好感度。
+## 玩家点击选项：清除按钮 -> 展示对手差分回应 -> 通知 DialogueManager 结算兴奋值。
 func _on_choice_pressed(index: int) -> void:
 	if index < 0 or index >= _choices.size():
 		return

@@ -1,10 +1,10 @@
 extends Node
 ## 情感对话管理器（Autoload）：条件匹配 + BARK/MODAL 双通道演出。
-## Phase 3：MODAL 支持末尾分支选项（好感度增减 + 差分回应 + 玩法效果标签回传）。
+## Phase 3：MODAL 支持末尾分支选项（兴奋值增减 + 差分回应 + 玩法效果标签回传）。
 ## MODAL 通道通过 await modal_completed 挂起调用方状态机，直到 UI 通知读完。
 
 signal bark_triggered(speaker_name: String, emotion: String, text: String)
-## 兼容 Phase 2：HudPanel 监听它以禁用掷骰按钮。
+## 兼容 Phase 2：HudPanel 监听它以暂停点击掷骰。
 signal modal_started(lines: Array[Dictionary])
 ## Phase 3：Overlay 监听它构建模态 UI（额外携带分支选项）。
 signal modal_started_ex(lines: Array[Dictionary], choices: Array[Dictionary])
@@ -16,8 +16,8 @@ var rules: Array[DialogueRule] = []
 var ai_player_id: int = 2
 var ai_display_name: String = "青柠"
 
-## Phase 3：对手好感度（羁绊值），限制在 [-100, 100]；最近一次对话回传的玩法效果标签。
-var rival_affection: int = 0
+## Phase 3：对手兴奋值（0~100 整数，起始 0，越高越上头）；最近一次对话回传的玩法效果标签。
+var rival_excitement: int = 0
 var last_choice_effect_tag: String = "none"
 
 var _fired_rules: Dictionary = {}     # rule_id -> true
@@ -27,9 +27,9 @@ var _cooldowns: Dictionary = {}        # rule_id -> 剩余回合数
 func reset_session() -> void:
 	_fired_rules.clear()
 	_cooldowns.clear()
-	rival_affection = 0
+	rival_excitement = 0
 	last_choice_effect_tag = "none"
-	EventBus.affection_changed.emit(rival_affection, 0)
+	EventBus.excitement_changed.emit(rival_excitement, 0)
 
 func tick_cooldowns() -> void:
 	for rule_id in _cooldowns.keys():
@@ -37,13 +37,13 @@ func tick_cooldowns() -> void:
 		remaining = maxi(remaining - 1, 0)
 		_cooldowns[rule_id] = remaining
 
-## 增减好感度并裁剪到 [-100, 100]，广播实际变化量供 UI 飘字。
-func add_affection(delta: int) -> void:
-	var old_value: int = rival_affection
-	rival_affection = clampi(rival_affection + delta, -100, 100)
-	var applied_delta: int = rival_affection - old_value
+## 增减兴奋值并裁剪到 [0, 100]，广播实际变化量供 UI 飘字。
+func add_excitement(delta: int) -> void:
+	var old_value: int = rival_excitement
+	rival_excitement = clampi(rival_excitement + delta, 0, 100)
+	var applied_delta: int = rival_excitement - old_value
 	if applied_delta != 0:
-		EventBus.affection_changed.emit(rival_affection, applied_delta)
+		EventBus.excitement_changed.emit(rival_excitement, applied_delta)
 
 ## 触发一条对话。BARK 立即返回 ""；MODAL 挂起直到 modal_completed 发出。
 ## 返回本次对话回传的玩法效果标签（无选项规则取 default_effect_tag，默认 "none"）。
@@ -82,7 +82,7 @@ func trigger_and_await(trigger: DialogueRule.TriggerType, context: Dictionary = 
 		var choice_index: int = await modal_choice_selected
 		if choice_index >= 0 and choice_index < rule.choices.size():
 			var choice: Dictionary = rule.choices[choice_index]
-			add_affection(int(choice.get("affection_delta", 0)))
+			add_excitement(int(choice.get("excitement_delta", 0)))
 			last_choice_effect_tag = str(choice.get("effect_tag", "none"))
 	else:
 		modal_started_ex.emit(rule.lines, [])
@@ -90,7 +90,7 @@ func trigger_and_await(trigger: DialogueRule.TriggerType, context: Dictionary = 
 	await modal_completed
 	return last_choice_effect_tag
 
-## 按优先级降序挑第一条匹配规则；新增好感度区间过滤。
+## 按优先级降序挑第一条匹配规则；新增兴奋值区间过滤。
 func _pick_rule(trigger: DialogueRule.TriggerType, context: Dictionary) -> DialogueRule:
 	var candidates: Array[DialogueRule] = []
 	for rule in rules:
@@ -109,7 +109,7 @@ func _pick_rule(trigger: DialogueRule.TriggerType, context: Dictionary) -> Dialo
 		if toll_ratio < rule.min_toll_ratio:
 			continue
 
-		if rival_affection < rule.min_affection or rival_affection > rule.max_affection:
+		if rival_excitement < rule.min_excitement or rival_excitement > rule.max_excitement:
 			continue
 
 		candidates.append(rule)

@@ -5,7 +5,7 @@
 [ext_resource type="Texture2D" path="res://assets/sprites/tiles/tile_property_base.png" id="3_property"]
 [ext_resource type="Texture2D" path="res://assets/sprites/tiles/tile_rest.png" id="4_rest"]
 [ext_resource type="Texture2D" path="res://assets/sprites/tiles/tile_chance.png" id="5_chance"]
-[ext_resource type="Texture2D" path="res://assets/sprites/tiles/tile_hospital.png" id="6_hospital"]
+[ext_resource type="Texture2D" path="res://assets/sprites/tiles/tile_hospital.png" id="6_prison"]
 [ext_resource type="Texture2D" path="res://assets/sprites/buildings/split_tint/bldg_lv0_flag_body.png" id="7_b0_body"]
 [ext_resource type="Texture2D" path="res://assets/sprites/buildings/split_tint/bldg_lv0_flag_roof_mask.png" id="8_b0_roof"]
 [ext_resource type="Texture2D" path="res://assets/sprites/buildings/split_tint/bldg_lv1_cottage_body.png" id="9_b1_body"]
@@ -42,6 +42,10 @@ offset = Vector2(0, -16)
 [node name="RoofMaskSprite" type="Sprite2D" parent="Building"]
 texture = ExtResource("10_b1_roof")
 offset = Vector2(0, -16)
+
+[node name="SpecialBuilding" type="Sprite2D" parent="."]
+offset = Vector2(0, -16)
+visible = false
 
 [node name="RoadblockSprite" type="Sprite2D" parent="."]
 texture = ExtResource("15_roadblock")

@@ -1,0 +1,49 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://src/ui/bond_gauge_ui.gd" id="1_bond"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/bond_gauge/ui_bond_gauge_under.png" id="2_under"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/bond_gauge/ui_bond_gauge_fill.png" id="3_fill"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/bond_gauge/ui_bond_gauge_over_nocrest.png" id="4_over"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/bond_gauge/ui_bond_crest_states.png" id="5_crest"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/bond_gauge/ui_bond_liquid_meniscus.png" id="6_meniscus"]
+
+[node name="BondGaugeUI" type="CanvasLayer"]
+script = ExtResource("1_bond")
+
+[node name="Root" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="BondGauge" type="TextureProgressBar" parent="Root"]
+offset_left = 24.0
+offset_top = 152.0
+offset_right = 96.0
+offset_bottom = 440.0
+mouse_filter = 2
+min_value = 0.0
+max_value = 100.0
+value = 50.0
+fill_mode = 3
+texture_under = ExtResource("2_under")
+texture_progress = ExtResource("3_fill")
+texture_progress_offset = Vector2(26, 58)
+texture_over = ExtResource("4_over")
+
+[node name="CrestStateSprite" type="Sprite2D" parent="Root/BondGauge"]
+texture = ExtResource("5_crest")
+centered = false
+hframes = 4
+vframes = 1
+
+[node name="MeniscusCap" type="TextureRect" parent="Root/BondGauge"]
+offset_left = 26.0
+offset_top = 153.0
+offset_right = 46.0
+offset_bottom = 163.0
+texture = ExtResource("6_meniscus")
+mouse_filter = 2

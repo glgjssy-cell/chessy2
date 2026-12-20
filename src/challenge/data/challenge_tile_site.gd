@@ -9,7 +9,7 @@ var runtime: TileRuntime
 var board_data: Dictionary = {}
 var tile_runtimes: Dictionary = {}
 
-## 全局安全区：起点保护格与医院格。位于此处的角色在候选收集阶段被直接剔除。
+## 全局安全区：原起点(现商店格)保护格与监狱格。位于此处的角色在候选收集阶段被直接剔除。
 var is_safe_zone: bool = false
 var is_purchasable: bool = false
 
@@ -26,7 +26,8 @@ func _init(
 	if config != null:
 		is_safe_zone = (
 			config.tile_type == TileConfig.TileType.START
-			or config.tile_type == TileConfig.TileType.HOSPITAL
+			or config.tile_type == TileConfig.TileType.SHOP
+			or config.tile_type == TileConfig.TileType.PRISON
 		)
 		is_purchasable = config.tile_type == TileConfig.TileType.PROPERTY
 

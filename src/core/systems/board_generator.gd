@@ -1,7 +1,9 @@
 class_name BoardGenerator
 extends RefCounted
 ## 程序化生成单环等轴测棋盘。
-## Phase 3：24 格中 1 起点 + 2 命运格 + 1 医院格 + 20 地产，地价与街区组按序递增。
+## 24 格 = 玩家商店格(0) + 青柠商店格(12) + 2 监狱(6/18) + 20 地产。
+## 0/12 原为双起点，现已改为 SHOP 型商店格：出生不触发，掷骰走入时进店。
+## 发薪仍只认 0 号格（保留既有「途经起点发薪」数值），12 号仅作青柠出生点，不重复领薪。
 ## 3 / 15 号格作为中段高价值地产保留，街区分组与 Phase 2 完全一致。
 ##
 ## 【DirA 美术接入】board_position 现在是 BoardView 内部的 1x 局部坐标（顶面菱形几何中心），
@@ -15,7 +17,7 @@ const BOARD_ORIGIN: Vector2 = Vector2.ZERO
 const COLOR_START: Color = Color(1.0, 0.843, 0.0, 1.0)
 const COLOR_REST: Color = Color(0.72, 0.92, 0.72, 1.0)   # 保留兼容旧地图
 const COLOR_CHANCE: Color = Color(0.63, 0.36, 0.86, 1.0) # 命运格：紫色
-const COLOR_HOSPITAL: Color = Color(1.0, 0.55, 0.35, 1.0) # 医院格：珊瑚橙
+const COLOR_PRISON: Color = Color(1.0, 0.55, 0.35, 1.0) # 监狱格：珊瑚橙
 
 ## 8 个街区组的代表色（同色即同组，便于玩家识别垄断）。
 const GROUP_COLORS: Array[Color] = [
@@ -29,9 +31,14 @@ const GROUP_COLORS: Array[Color] = [
 	Color(0.96, 0.82, 0.88, 1.0),
 ]
 
-## Phase 3 特殊功能格分布：6/18 命运，12 医院；原 REST 格全部改造。
-const CHANCE_TILE_IDS: Array[int] = [6, 18]
-const HOSPITAL_TILE_IDS: Array[int] = [12]
+## 特殊功能格分布：0/12 双商店格（同时是双方出生点），6/18 监狱；当前地图无命运格。
+const HUMAN_START_TILE_ID: int = 0
+const RIVAL_START_TILE_ID: int = 12
+## 兼容旧引用：出生点 ID 仍是 0/12，但格型已改为 SHOP。
+const START_TILE_IDS: Array[int] = [0, 12]
+const SHOP_TILE_IDS: Array[int] = [0, 12]
+const CHANCE_TILE_IDS: Array[int] = []  # 保留常量兼容外部引用；当前地图不设命运格
+const PRISON_TILE_IDS: Array[int] = [6, 18]
 
 ## side_length = 每条边的格子数；默认 6 -> 7x7 外框 -> 24 格。
 static func create_loop_board(side_length: int = 6) -> Array[TileConfig]:
@@ -39,7 +46,7 @@ static func create_loop_board(side_length: int = 6) -> Array[TileConfig]:
 	var cells: Array[Vector2i] = _build_perimeter_cells(side_length)
 	var board: Array[TileConfig] = []
 	var property_count: int = 0
-	var total_properties: int = total - 1 - CHANCE_TILE_IDS.size() - HOSPITAL_TILE_IDS.size()
+	var total_properties: int = total - START_TILE_IDS.size() - CHANCE_TILE_IDS.size() - PRISON_TILE_IDS.size()
 
 	for i in range(total):
 		var cell: Vector2i = cells[i]
@@ -48,18 +55,18 @@ static func create_loop_board(side_length: int = 6) -> Array[TileConfig]:
 		config.next_tile_id = (i + 1) % total
 		config.board_position = grid_to_local(cell.x, cell.y)
 
-		if i == 0:
-			config.tile_type = TileConfig.TileType.START
-			config.tile_name = "起点"
+		if SHOP_TILE_IDS.has(i):
+			config.tile_type = TileConfig.TileType.SHOP
+			config.tile_name = "卡牌商店" if i == HUMAN_START_TILE_ID else "青柠商店"
 			config.tile_color = COLOR_START
 		elif CHANCE_TILE_IDS.has(i):
 			config.tile_type = TileConfig.TileType.CHANCE
 			config.tile_name = "命运"
 			config.tile_color = COLOR_CHANCE
-		elif HOSPITAL_TILE_IDS.has(i):
-			config.tile_type = TileConfig.TileType.HOSPITAL
-			config.tile_name = "中心医院"
-			config.tile_color = COLOR_HOSPITAL
+		elif PRISON_TILE_IDS.has(i):
+			config.tile_type = TileConfig.TileType.PRISON
+			config.tile_name = "监狱"
+			config.tile_color = COLOR_PRISON
 		else:
 			config.tile_type = TileConfig.TileType.PROPERTY
 			# 20 块地产均分为 8 个相邻街区组：3,2,3,2,3,2,3,2

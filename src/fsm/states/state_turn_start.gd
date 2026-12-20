@@ -1,7 +1,7 @@
 class_name StateTurnStart
 extends TurnState
-## 回合开始：首次进入播放开局模态寒暄；医院禁足时跳过本回合；资金告急时弹气泡。
-## Phase 3：禁足分支播放 HOSPITAL_STAY 吐槽后直接进入 StateTurnEnd。
+## 回合开始：首次进入播放开局模态寒暄；监狱禁足时跳过本回合；资金告急时弹气泡。
+## Phase 3：禁足分支播放 PRISON_STAY 吐槽后直接进入 StateTurnEnd。
 
 func enter(_context: Dictionary = {}) -> void:
 	var p: PlayerState = fsm.get_active_player()
@@ -21,7 +21,7 @@ func enter(_context: Dictionary = {}) -> void:
 		EventBus.turn_started.emit(p.player_id, p.display_name, p.is_ai)
 		EventBus.pre_roll_phase_changed.emit(false)
 		await DialogueManager.trigger_and_await(
-			DialogueRule.TriggerType.HOSPITAL_STAY,
+			DialogueRule.TriggerType.PRISON_STAY,
 			{"actor_is_ai": 1 if p.is_ai else 0}
 		)
 		if fsm.current_state != self:
@@ -32,16 +32,16 @@ func enter(_context: Dictionary = {}) -> void:
 		fsm.transition_to(&"StateTurnEnd")
 		return
 
-	# Phase 3：医院禁足 —— 消耗 1 层 skip_turns，吐槽后跳过本回合
+	# Phase 3：监狱禁足 —— 消耗 1 层 skip_turns，吐槽后跳过本回合
 	if p.skip_turns > 0:
 		p.skip_turns -= 1
 		if p.skip_turns == 0:
-			p.is_hospitalized = false
+			p.is_imprisoned = false
 		EventBus.player_status_updated.emit(p.player_id, p.skip_turns, p.has_rent_shield)
 		EventBus.turn_started.emit(p.player_id, p.display_name, p.is_ai)
 		EventBus.pre_roll_phase_changed.emit(false)
 		await DialogueManager.trigger_and_await(
-			DialogueRule.TriggerType.HOSPITAL_STAY,
+			DialogueRule.TriggerType.PRISON_STAY,
 			{"actor_is_ai": 1 if p.is_ai else 0}
 		)
 		if fsm.current_state != self:

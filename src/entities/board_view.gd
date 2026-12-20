@@ -3,7 +3,7 @@ extends Node2D
 ## 棋盘表现层：只负责「把数据画出来」和「播放移动动画」。
 ## 与逻辑层的唯一接口是 EventBus 信号，不反向引用状态机。
 ## Phase 3：路障标记同步 + 路障卡选格模式（高亮可放置格、左键拾取、右键取消）。
-## 【DirA 美术接入】内部 1x 局部坐标 + 2x 缩放；地块/建筑/棋子统一挂 ObjectsLayer 开启 Y-Sort。
+## 【DirA 美术接入】内部 1x 局部坐标 + 2x 缩放；地块挂 ObjectsLayer，棋子单独挂 PawnsLayer（永远压在棋盘上层）。
 
 const TILE_SCENE: PackedScene = preload("res://scenes/entities/tile_node.tscn")
 const PAWN_SCENE: PackedScene = preload("res://scenes/entities/pawn_actor.tscn")
@@ -17,7 +17,16 @@ var _select_mode: bool = false
 const PAWN_SLOT_P1: Vector2 = Vector2(-7.0, -3.0)
 const PAWN_SLOT_P2: Vector2 = Vector2(7.0, 3.0)
 
+## 网页端 canvas 自适应：视口逻辑尺寸随窗口宽高比变化，背景用 anchors 铺满并居中，
+## 棋盘必须跟随视口中心，否则会偏到地图边缘（原固定坐标 (640,164) 仅在 1280x720 下成立）。
+## 环心局部坐标 grid_to_local(3,3)=(0,96)，经 scale=2 后视觉偏移 (0,192)。
+const BOARD_CENTER_LOCAL_Y: float = 96.0
+## 设计视口(1280x720)下环心 y=356，比视口中心 y=360 高 4px，保留该美术对齐偏移。
+const BOARD_CENTER_ART_OFFSET_Y: float = -4.0
+
 @onready var _objects_root: Node2D = $ObjectsLayer
+## 棋子独立图层：排在 ObjectsLayer 之后，保证像素角色永远在棋盘上层；层内仍按 Y-Sort 处理前后遮挡。
+@onready var _pawns_root: Node2D = $PawnsLayer
 
 func _ready() -> void:
 	EventBus.pawn_move_requested.connect(_on_pawn_move_requested)
@@ -28,6 +37,9 @@ func _ready() -> void:
 	EventBus.roadblock_select_mode_changed.connect(_on_select_mode_changed)
 	EventBus.pawn_teleport_requested.connect(_on_pawn_teleport_requested)
 	set_process_unhandled_input(true)
+	# 网页端 canvas 尺寸随窗口变化（canvas_items + expand），棋盘需跟着视口中心重定位。
+	get_viewport().size_changed.connect(_center_board_on_viewport)
+	_center_board_on_viewport()
 
 ## Phase 2：地产归属/等级变化时同步刷新对应地块表现。
 func _on_tile_ownership_updated(
@@ -60,13 +72,18 @@ func build_board(configs: Array[TileConfig], players: Array[PlayerState]) -> voi
 		tile.tile_clicked.connect(_on_tile_clicked)
 		tile_nodes[config.tile_id] = tile
 
-	var start_pos: Vector2 = configs[0].board_position if not configs.is_empty() else Vector2.ZERO
+	# 棋子各自落在 PlayerState.current_tile_id：玩家 0 号格，青柠 12 号格。
 	for player in players:
 		var pawn: PawnActor = PAWN_SCENE.instantiate() as PawnActor
 		var label: String = "AI" if player.is_ai else "P" + str(player.player_id)
-		# 同格对角错位，2x 缩放后屏幕间距约 28px，Y-Sort 决定前后遮挡。
+		# 同格对角错位，2x 缩放后屏幕间距约 28px，PawnsLayer 内的 Y-Sort 决定前后遮挡。
 		var slot: Vector2 = PAWN_SLOT_P1 if player.player_id == 1 else PAWN_SLOT_P2
-		_objects_root.add_child(pawn)
+		var start_tile: int = (player as PlayerState).current_tile_id
+		var start_pos: Vector2 = (
+			configs[start_tile].board_position
+			if start_tile >= 0 and start_tile < configs.size() else Vector2.ZERO
+		)
+		_pawns_root.add_child(pawn)
 		pawn.setup(player.player_id, player.pawn_color, label, slot)
 		pawn.position = start_pos + slot
 		pawn_actors[player.player_id] = pawn
@@ -156,3 +173,18 @@ func _exit_select_mode() -> void:
 		return
 	_on_select_mode_changed(false)
 	EventBus.roadblock_select_mode_changed.emit(false)
+
+# -----------------------------------------------------------------------------
+# 视口自适应：让棋盘环心始终对齐「背景图居中铺满后的几何中心」。
+# -----------------------------------------------------------------------------
+
+## 背景 TabletopMap 用 anchors 铺满整个视口且 stretch_mode=6（KEEP_ASPECT_COVERED），
+## 底图喷泉恒定落在视口中心。棋盘环心在 1x 局部坐标 (0,96)，scale=2 后即 (0,192)。
+## 用视口中心反推 BoardView 原点，避免把棋盘钉死在 1280x720 的 (640,164) 而偏到边缘。
+func _center_board_on_viewport() -> void:
+	var viewport_size: Vector2 = get_viewport_rect().size
+	var center: Vector2 = viewport_size * 0.5
+	position = Vector2(
+		center.x,
+		center.y + BOARD_CENTER_ART_OFFSET_Y - BOARD_CENTER_LOCAL_Y * scale.y
+	)

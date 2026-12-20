@@ -18,19 +18,18 @@ static func decide_buy_or_upgrade(
 
 ## Phase 3：掷骰前道具决策。返回空字典表示不用卡；
 ## 用卡时返回 { "card_id": String, "param": int }（param 语义同 CardSystem.use_card）。
-## affection >= 25 时 AI 心软，不在人类前方乱放路障；
-## affection <= -20 时优先用路障拦截宿敌。
+## excitement > 60（青柠上头）时优先用路障拦截宿敌。
 static func decide_pre_roll_card(
 	ai: PlayerState,
 	human: PlayerState,
 	board_configs: Dictionary,
 	tile_runtimes: Dictionary,
-	affection: int
+	excitement: int
 ) -> Dictionary:
-	# 宿敌优先：极差好感时先考虑路障拦截
-	if affection <= -20 and ai.hand_cards.has(CardSystem.ID_ROADBLOCK):
+	# 敌对优先：兴奋值 >60 时先考虑路障拦截
+	if excitement > 60 and ai.hand_cards.has(CardSystem.ID_ROADBLOCK):
 		var hostile_block: int = _pick_roadblock_tile(
-			human.current_tile_id, board_configs, tile_runtimes, false, ai
+			human.current_tile_id, board_configs, tile_runtimes, ai
 		)
 		if hostile_block != -1:
 			return {"card_id": CardSystem.ID_ROADBLOCK, "param": hostile_block}
@@ -45,16 +44,15 @@ static func decide_pre_roll_card(
 		if human_land_count >= 2:
 			return {"card_id": CardSystem.ID_RENT_SHIELD, "param": -1}
 
-	# 路障：高好感时只把人类拦在自己的高价房上收租；常规则积极拦截
+	# 路障：常规积极拦截
 	if ai.hand_cards.has(CardSystem.ID_ROADBLOCK):
-		var friendly: bool = affection >= 25
 		var block_tile: int = _pick_roadblock_tile(
-			human.current_tile_id, board_configs, tile_runtimes, friendly, ai
+			human.current_tile_id, board_configs, tile_runtimes, ai
 		)
 		if block_tile != -1:
 			return {"card_id": CardSystem.ID_ROADBLOCK, "param": block_tile}
 
-	# 遥控骰子：优先踩无主高价值空地，否则选一个避开医院/人类收费房的安全步数
+	# 遥控骰子：优先踩无主高价值空地，否则选一个避开监狱/人类收费房的安全步数
 	if ai.hand_cards.has(CardSystem.ID_REMOTE_DICE) and ai.forced_dice_value == 0:
 		var step: int = _pick_remote_dice_step(ai, human, board_configs, tile_runtimes)
 		if step != 0:
@@ -74,27 +72,14 @@ static func _forward_tiles(start_id: int, steps: int, board_configs: Dictionary)
 		result.append(cursor)
 	return result
 
-## 选路障目标格。friendly=true 时仅允许拦在 AI 自己的 2~3 级高价房上。
+## 选路障目标格：优先拦在 AI 自己的地产上，否则取前方第一个空格。
 static func _pick_roadblock_tile(
 	human_start_id: int,
 	board_configs: Dictionary,
 	tile_runtimes: Dictionary,
-	friendly: bool,
 	ai: PlayerState
 ) -> int:
 	var forward: Array[int] = _forward_tiles(human_start_id, 4, board_configs)
-	if friendly:
-		for i in range(mini(3, forward.size())):
-			var tile_id: int = forward[i]
-			var runtime: TileRuntime = tile_runtimes.get(tile_id) as TileRuntime
-			var config: TileConfig = board_configs.get(tile_id) as TileConfig
-			if runtime == null or runtime.has_roadblock or runtime.owner_id != ai.player_id:
-				continue
-			if config == null or runtime.building_level < 2 or config.base_price < 1600:
-				continue
-			return tile_id
-		return -1
-
 	var fallback: int = -1
 	for tile_id in forward:
 		var runtime: TileRuntime = tile_runtimes.get(tile_id) as TileRuntime
@@ -106,7 +91,7 @@ static func _pick_roadblock_tile(
 			fallback = tile_id
 	return fallback
 
-## 选遥控骰子点数：优先高价值无主空地，否则取避开医院与人类收费房的首个安全步数。
+## 选遥控骰子点数：优先高价值无主空地，否则取避开监狱与人类收费房的首个安全步数。
 static func _pick_remote_dice_step(
 	ai: PlayerState,
 	human: PlayerState,
@@ -123,7 +108,7 @@ static func _pick_remote_dice_step(
 		if config == null or runtime == null:
 			continue
 
-		var dangerous: bool = config.tile_type == TileConfig.TileType.HOSPITAL
+		var dangerous: bool = config.tile_type == TileConfig.TileType.PRISON
 		if (config.tile_type == TileConfig.TileType.PROPERTY
 			and runtime.owner_id == human.player_id and runtime.building_level >= 1):
 			dangerous = true

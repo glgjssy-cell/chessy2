@@ -6,30 +6,37 @@ func _initialize() -> void:
 	var failed: bool = false
 	var configs: Array[TileConfig] = BoardGenerator.create_loop_board(6)
 
-	var starts: int = 0
+	var shops: int = 0
 	var chances: int = 0
-	var hospitals: int = 0
+	var prisons: int = 0
 	var properties: int = 0
 	var groups: Dictionary = {}
 	var min_price: int = 999999
 	var max_price: int = 0
 	for config in configs:
 		match config.tile_type:
-			TileConfig.TileType.START:
-				starts += 1
+			TileConfig.TileType.SHOP:
+				shops += 1
 			TileConfig.TileType.CHANCE:
 				chances += 1
-			TileConfig.TileType.HOSPITAL:
-				hospitals += 1
+			TileConfig.TileType.PRISON:
+				prisons += 1
 			TileConfig.TileType.PROPERTY:
 				properties += 1
 				groups[config.street_group] = true
 				min_price = mini(min_price, config.base_price)
 				max_price = maxi(max_price, config.base_price)
 
-	if starts != 1 or chances != 2 or hospitals != 1 or properties != 20:
-		printerr("[FAIL] 格型数量错误 start=", starts, " chance=", chances,
-			" hospital=", hospitals, " prop=", properties)
+	if shops != 2 or chances != 0 or prisons != 2 or properties != 20:
+		printerr("[FAIL] 格型数量错误 shop=", shops, " chance=", chances,
+			" prison=", prisons, " prop=", properties)
+		failed = true
+	# 0/12 现为双商店格（出生点），6/18 为监狱。
+	if (configs[0].tile_type != TileConfig.TileType.SHOP
+		or configs[12].tile_type != TileConfig.TileType.SHOP
+		or configs[6].tile_type != TileConfig.TileType.PRISON
+		or configs[18].tile_type != TileConfig.TileType.PRISON):
+		printerr("[FAIL] 特殊格位置错误：0/12 应为商店格，6/18 应为监狱")
 		failed = true
 	if groups.size() != 8 or min_price != 800 or max_price != 2400:
 		printerr("[FAIL] 街区/地价错误 groups=", groups.size(), " price=", min_price, "~", max_price)
@@ -98,5 +105,5 @@ func _initialize() -> void:
 	if failed:
 		quit(1)
 	else:
-		print("[PASS] 经济测试：24 格(1起点/2命运/1医院/20地产) / 买卖升级 / 垄断翻倍 / 破产 / 对话规则均正常")
+		print("[PASS] 经济测试：24 格(2商店/0命运/2监狱/20地产) / 买卖升级 / 垄断翻倍 / 破产 / 对话规则均正常")
 		quit(0)

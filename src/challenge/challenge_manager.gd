@@ -177,13 +177,13 @@ func _play_result_feedback(ctx: ChallengeContext, result: ChallengeResult) -> vo
 func _summary_of(result: ChallengeResult) -> String:
 	match result.tier:
 		ChallengeResult.OutcomeTier.FORFEIT:
-			return "认怂弃权 · 赔付 ¥" + str(result.cash_transfer)
+			return "主动认输 · 上贡 ¥" + str(result.cash_transfer) + "（战斗取消）"
 		ChallengeResult.OutcomeTier.DRAW:
-			return "点数持平 · 底池退回"
+			return "点数持平 · 无人入狱"
 		ChallengeResult.OutcomeTier.NORMAL_WIN:
-			return str(result.winner.display_name) + " 常规获胜 · ¥" + str(result.cash_transfer)
+			return str(result.winner.display_name) + " 获胜 · 夺走 ¥" + str(result.cash_transfer) + "，" + str(result.loser.display_name) + " 入狱"
 		ChallengeResult.OutcomeTier.DOMINATION_WIN:
-			return str(result.winner.display_name) + " 契约碾压 · ¥" + str(result.cash_transfer) + " + 掠夺手牌"
+			return str(result.winner.display_name) + " 碾压获胜 · 夺走 ¥" + str(result.cash_transfer) + "，" + str(result.loser.display_name) + " 入狱"
 		ChallengeResult.OutcomeTier.CONTRACT_BREACH:
 			return "契约违约 · 违约方入狱"
 	return "挑战结束"

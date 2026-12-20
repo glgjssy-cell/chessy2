@@ -5,6 +5,12 @@
 * **逻辑与表现分离**：棋盘拓扑、资产增减、状态流转全部在纯数据/逻辑类中完成；节点动画（`Tween`）和 UI 仅监听信号（`Signal`）并汇报播放完毕。
 * **强类型 GDScript**：所有变量、函数参数与返回值强制声明静态类型（Static Typing），提升运行效率并减少代码生成错误。
 
+### 1.1 当前交互约定：点击任意空白掷骰（取代原掷骰按钮）
+* 独立 `RollButton` 已从 `scenes/ui/hud_panel.tscn` 移除；背景图 `assets/sprites/ui/bg_tabletop.webp` 中央喷泉已抹除。
+* `HudPanel/Root/RollClickCatcher` 是全屏透明点击区，位于 HUD 子节点最底层。仅在「人类回合 + `StatePreRoll` 阶段 + 无模态对话 + 非路障选格 + 无选点/购地/终局弹窗」时切换为 `MOUSE_FILTER_STOP`，其余状态为 `IGNORE`，不影响手牌、地块、弹窗按钮的正常点击。
+* 左键按下命中该区域时，`HudPanel` 发出 `EventBus.roll_requested`，`StatePreRoll` 收到后切到 `StateMoving`；旧信号名 `roll_button_pressed` 已废弃。
+* 屏幕中央常驻骰子（`DiceFace` + `DiceGlow` + `DiceLabel`），`EventBus.dice_rolled` 触发时在原位播放切帧滚动动画；`RollHintLabel` 在可掷骰时显示「点击任意空白处掷骰」。
+
 ---
 
 ## 2. 项目目录结构规范 (`res://`)
@@ -51,7 +57,7 @@ res://
 │   ├── ai/
 │   │   └── ai_controller.gd        # 规则型 AI 决策器
 │   └── ui/                         # 界面层 (CanvasLayer)
-│       ├── hud_panel.gd            # 顶部/侧边玩家资产栏与掷骰按钮
+│       ├── hud_panel.gd            # 顶部/侧边资产栏、手牌栏、中央骰子与全屏点击掷骰
 │       └── dialogs/                # 购地弹窗、事件弹窗
 └── scenes/                         # 组装后的场景文件 (.tscn)
     ├── main_game.tscn              # 游戏主场景入口
@@ -98,7 +104,7 @@ enum TileType {
 	EMPTY,      # 普通无事发生格（测试用）
 	PROPERTY,   # 可购买地产
 	CHANCE,     # 命运/机会格
-	JAIL,       # 监狱/医院
+	JAIL,       # 监狱（禁足格）
 	TAX         # 固定扣税/奖金
 }
 
@@ -273,7 +279,7 @@ func advance_to_next_player() -> void:
 
 - `DialogueManager` 是 Autoload，**不随 `reload_current_scene()` 重建**；重开一局必须调用 `reset_session()` 清理 `once_per_game` 与冷却状态。
 - 自定义 `SceneTree` 主循环脚本编译期看不到 Autoload 标识符；测试脚本若需引用含 `EventBus` 的类，请用 `load()` 延迟加载。
-- 模态对话期间 `HudPanel` 会禁用掷骰按钮；`modal_completed` 后按 `_is_human_turn` 恢复，这是「对话挂起状态机」的 UI 侧保障。
+- 模态对话期间 `HudPanel` 会关闭全屏点击掷骰区；`modal_completed` 后按 `_is_human_turn` 与掷骰前阶段恢复，这是「对话挂起状态机」的 UI 侧保障。
 
 ---
 
@@ -287,29 +293,30 @@ func advance_to_next_player() -> void:
 | --- | --- | --- |
 | `autoload/event_bus.gd` | ✅ 扩展 | 新增 8 个 Phase 3 信号（6 个规范信号 + 2 个选格/阶段辅助信号） |
 | `core/models/card_config.gd` | ✅ 新增 | 道具卡静态配置 Resource，`needs_param` 驱动 UI 二次选参 |
-| `core/models/tile_config.gd` | ✅ 扩展 | `TileType` 新增 `CHANCE` / `HOSPITAL`，`REST` 保留兼容旧地图 |
+| `core/models/tile_config.gd` | ✅ 扩展 | `TileType` 新增 `CHANCE` / `PRISON`，`REST` 保留兼容旧地图 |
 | `core/models/tile_runtime.gd` | ✅ 扩展 | 新增 `has_roadblock`（临时路障标记） |
 | `core/models/player_state.gd` | ✅ 扩展 | 新增 `hand_cards` / `forced_dice_value` / `has_rent_shield`；`skip_turns` 沿用 Phase 2 预留字段 |
 | `core/systems/card_system.gd` | ✅ 新增 | 静态注册表 + 发牌/用卡，手牌上限 `MAX_HAND_SIZE = 4` |
 | `core/systems/chance_system.gd` | ✅ 新增 | 5 个命运事件等概率执行，回传结构化结果 |
-| `core/systems/board_generator.gd` | ✅ 调整 | 24 格 = 1 起点 + 2 命运(6/18) + 1 医院(12) + 20 地产 |
-| `narrative/dialogue_rule.gd` | ✅ 扩展 | `TriggerType` 6→10；新增好感度区间与 `choices` / `default_effect_tag` |
-| `narrative/dialogue_manager.gd` | ✅ 扩展 | `rival_affection` / `last_choice_effect_tag` / 分支流程 / 返回 `String` |
-| `narrative/preset_dialogues.gd` | ✅ 扩展 | 11→21 条规则：开局态度、求情打折、高好感心软、差分气泡 |
+| `core/systems/board_generator.gd` | ✅ 调整 | 24 格 = 2 起点(0 玩家 / 12 青柠空白格) + 2 监狱(6/18) + 20 地产；战败入狱沿 `next_tile_id` 向前取第一座监狱 |
+| `narrative/dialogue_rule.gd` | ✅ 扩展 | `TriggerType` 6→10；新增兴奋值区间与 `choices` / `default_effect_tag` |
+| `narrative/dialogue_manager.gd` | ✅ 扩展 | `rival_excitement` / `last_choice_effect_tag` / 分支流程 / 返回 `String` |
+| `narrative/preset_dialogues.gd` | ✅ 扩展 | 11→20 条规则：开局态度、求情打折、高兴奋（>60）宿敌嘲讽、差分气泡 |
 | `ai/ai_controller.gd` | ✅ 扩展 | 新增 `decide_pre_roll_card()`：护盾/路障/遥控骰子三段式决策 |
 | `fsm/` 状态机 | ✅ 扩展为 7 状态 | `StateWaitingRoll` → `StatePreRoll`，其余状态均插入 Phase 3 分支 |
 | `entities/tile_node.gd` | ✅ 扩展 | 路障警示图标、选格高亮闪烁、透明点击按钮 |
 | `entities/board_view.gd` | ✅ 扩展 | 路障可视化同步、选格模式（左键拾取 / 右键取消） |
 | `ui/hud_panel.gd` | ✅ 扩展 | 手牌栏、点数面板、状态徽章、命运浮层（代码构建 Control 树） |
-| `ui/dialogue_overlay.gd` | ✅ 扩展 | 好感度槽 + 飘字、分支选项按钮 + 差分回应 |
+| `ui/dialogue_overlay.gd` | ✅ 扩展 | 羁绊飘字、分支选项按钮 + 差分回应（羁绊槽见 `ui/bond_gauge_ui.gd` / `scenes/ui/bond_gauge_ui.tscn`） |
+| `ui/bond_gauge_ui.gd` | ✅ 新增 | 左侧竖版纯图片羁绊槽：`TextureProgressBar` + 冠心 `Sprite2D` + 液面 `TextureRect` 节点，零文字 |
 | Web 单线程导出 | ✅ 保持 | Phase 3 全部完成后重新导出验证通过 |
 
 ### 6.2 接口变更（相对 Phase 2）
 
-- `EventBus` 新增：`hand_cards_updated` / `card_use_requested` / `tile_roadblock_updated` / `player_status_updated` / `chance_event_triggered` / `affection_changed`；另加两个实现辅助信号 `roadblock_select_mode_changed` / `roadblock_target_picked` / `pre_roll_phase_changed`（共 9 个新增信号）。
+- `EventBus` 新增：`hand_cards_updated` / `card_use_requested` / `tile_roadblock_updated` / `player_status_updated` / `chance_event_triggered` / `excitement_changed`；另加两个实现辅助信号 `roadblock_select_mode_changed` / `roadblock_target_picked` / `pre_roll_phase_changed`（共 9 个新增信号）。
 - `DialogueManager.trigger_and_await()` 返回值由 `void` 改为 `String`，返回玩法效果标签；原有 `await` 调用方式不需要改动。
 - `DialogueManager` 新增 `modal_started_ex(lines, choices)` 专供 Overlay 消费；`modal_started(lines)` 保留给 HUD，避免信号参数不兼容。
-- `TileConfig.TileType` 追加 `CHANCE` / `HOSPITAL`；`REST` 枚举值保留，旧地图仍可渲染。
+- `TileConfig.TileType` 追加 `CHANCE` / `PRISON`；`REST` 枚举值保留，旧地图仍可渲染。
 - 状态名 `StateWaitingRoll` 改为 `StatePreRoll`（`.tscn` 已替换脚本挂载）；旧脚本文件保留以兼容历史引用。
 
 ### 6.3 数据流与关键约定
@@ -317,12 +324,12 @@ func advance_to_next_player() -> void:
 1. **道具卡链路**：HUD 按钮 → `card_use_requested(card_id, param)` → `StatePreRoll._on_card_use_requested()` → `CardSystem.use_card()` → 对应 `EventBus` 状态信号 → HUD / BoardView 刷新。AI 侧由 `AIController.decide_pre_roll_card()` 直接调 `CardSystem`，不经过信号。
 2. **路障选格**：HUD 发 `roadblock_select_mode_changed(true)` → BoardView 高亮无路障格 → `TileNode.tile_clicked` → BoardView 发 `roadblock_target_picked(tile_id)` → HUD 转 `card_use_requested("roadblock", tile_id)`。右键取消走 BoardView 的 `_unhandled_input()`。
 3. **路障截停**：`StateMoving` 推算路径时逐格检查 `has_roadblock`，命中即截断路径、清标记、发 `tile_roadblock_updated(false)`，棋子只走到该格再结算落点。
-4. **先对话后扣款**：`StateLanded._handle_toll()` 先算原价与现金占比，再 `await trigger_and_await(TOLL_PAID, ...)`，依据返回的 `discount_30` / `rival_mercy_30` 打七折后才真正转账。
-5. **好感度闭环**：选项点击 → Overlay 发 `modal_choice_selected(index)` → Manager 调 `add_affection()`（裁剪到 `[-100,100]`）并广播 `affection_changed` → Overlay 刷新羁绊槽与飘字；同时反哺 AI 的路障倾向与高好感心软规则。
+4. **先对话后扣款**：`StateLanded._handle_toll()` 先算原价与现金占比，再 `await trigger_and_await(TOLL_PAID, ...)`，依据返回的 `discount_30` 打七折后才真正转账。
+5. **兴奋值闭环**：选项点击 → Overlay 发 `modal_choice_selected(index)` → Manager 调 `add_excitement()`（裁剪到 `[0,100]`）并广播 `excitement_changed` → `BondGaugeUI` 刷新左侧竖版羁绊槽（纯图片，零文字；`[0,100]` 线性映射到 `[0,100]`），Overlay 显示增减飘字；同时反哺 AI 的路障倾向（兴奋值 >60 时优先拦截）。
 
 ### 6.4 接手注意事项
 
-- `DialogueManager.rival_affection` 同样不随场景重建清零：重开一局由 `main_game.gd` 调 `reset_session()` 统一重置，并广播一次 `affection_changed(0, 0)` 让 UI 复位。
+- `DialogueManager.rival_excitement` 同样不随场景重建清零：重开一局由 `main_game.gd` 调 `reset_session()` 统一重置，并广播一次 `excitement_changed(0, 0)` 让 UI 复位。
 - 分支选项按钮在代码中命名为 `ChoiceButton0/1`，手牌按钮为 `CardButton_<card_id>`，点数按钮为 `DiceButton_<1~6>`，便于自动化测试定位。
 - `TileNode` 的 `ClickButton` 平时 `MOUSE_FILTER_IGNORE`，只在选格模式切换为 `STOP`；新增可点击格子时必须同步处理高亮与过滤状态。
 - 测试脚本若要引用含 `EventBus` 的类（CardSystem / ChanceSystem / EconomySystem / AIController / DialogueManager），仍须 `load()` 延迟加载，参见 `tests/phase3_smoke_test.gd`。

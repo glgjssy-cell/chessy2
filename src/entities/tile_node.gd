@@ -3,6 +3,8 @@ extends Node2D
 ## 单个格子的 2.5D 表现。节点结构在 .tscn 预置，脚本只注入数据。
 ## 【DirA 美术接入】五类路面贴图按 TileType 切换；建筑使用 split_tint 双层无损染色；
 ## 路障使用天鹅绒封街护栏贴图。全部标签迁移为高对比亮色 + 深色描边。
+## 【监狱/商店美术接入】SHOP / PRISON 使用专属 64x40 底座格 + 独立 64x64 立体地标建筑，
+## 专用建筑不参与地产 split_tint 染色，也不会被 update_ownership_view 隐藏。
 
 signal tile_clicked(tile_id: int)
 
@@ -17,7 +19,11 @@ const TEX_START: Texture2D = preload("res://assets/sprites/tiles/tile_start.png"
 const TEX_PROPERTY: Texture2D = preload("res://assets/sprites/tiles/tile_property_base.png")
 const TEX_REST: Texture2D = preload("res://assets/sprites/tiles/tile_rest.png")
 const TEX_CHANCE: Texture2D = preload("res://assets/sprites/tiles/tile_chance.png")
-const TEX_HOSPITAL: Texture2D = preload("res://assets/sprites/tiles/tile_hospital.png")
+const TEX_SHOP: Texture2D = preload("res://assets/sprites/tiles/tile_shop.png")
+const TEX_PRISON: Texture2D = preload("res://assets/sprites/tiles/tile_jail.png")
+## 特殊格 2.5D 地标：商店塔罗秘宝亭 + 半开放式监狱庭院。
+const TEX_BLDG_SHOP: Texture2D = preload("res://assets/sprites/buildings/bldg_shop_kiosk.png")
+const TEX_BLDG_PRISON: Texture2D = preload("res://assets/sprites/buildings/bldg_jail_courtyard.png")
 
 @onready var _tile_sprite: Sprite2D = $TileSprite
 @onready var _owner_marker: Polygon2D = $OwnerMarker
@@ -25,6 +31,7 @@ const TEX_HOSPITAL: Texture2D = preload("res://assets/sprites/tiles/tile_hospita
 @onready var _building: Node2D = $Building
 @onready var _body_sprite: Sprite2D = $Building/BodySprite
 @onready var _roof_sprite: Sprite2D = $Building/RoofMaskSprite
+@onready var _special_building: Sprite2D = $SpecialBuilding
 @onready var _roadblock_sprite: Sprite2D = $RoadblockSprite
 @onready var _tile_label: Label = $TileLabel
 @onready var _building_label: Label = $BuildingLabel
@@ -39,7 +46,11 @@ func setup(config: TileConfig) -> void:
 	_tile_id = config.tile_id
 	position = config.board_position
 	_tile_sprite.texture = _texture_for_type(config.tile_type)
-	_tile_label.text = "START" if config.tile_id == 0 else str(config.tile_id)
+	# 商店/监狱专属 2.5D 地标：与地产 split_tint 建筑互斥，独立一层不受归属逻辑影响。
+	var special_texture: Texture2D = _special_texture_for_type(config.tile_type)
+	_special_building.texture = special_texture
+	_special_building.visible = special_texture != null
+	_tile_label.text = _label_for_type(config)
 	update_ownership_view(-1, 0, Color.WHITE)
 	update_roadblock_view(false)
 	_click_button.pressed.connect(_on_click_button_pressed)
@@ -48,14 +59,37 @@ func _texture_for_type(tile_type: TileConfig.TileType) -> Texture2D:
 	match tile_type:
 		TileConfig.TileType.START:
 			return TEX_START
+		TileConfig.TileType.SHOP:
+			return TEX_SHOP
 		TileConfig.TileType.CHANCE:
 			return TEX_CHANCE
-		TileConfig.TileType.HOSPITAL:
-			return TEX_HOSPITAL
+		TileConfig.TileType.PRISON:
+			return TEX_PRISON
 		TileConfig.TileType.REST:
 			return TEX_REST
 		_:
 			return TEX_PROPERTY
+
+## 商店/监狱格的 2.5D 立体地标；地产等其它格返回 null（由 Building 双层染色负责）。
+func _special_texture_for_type(tile_type: TileConfig.TileType) -> Texture2D:
+	match tile_type:
+		TileConfig.TileType.SHOP:
+			return TEX_BLDG_SHOP
+		TileConfig.TileType.PRISON:
+			# 半开放 courtyard 正面敞开；棋子位于 PawnsLayer 上层，不会被铁栏完整挡住。
+			return TEX_BLDG_PRISON
+		_:
+			return null
+
+## 标签文案与专属美术保持一致；其余格沿用原有编号/起点文案。
+func _label_for_type(config: TileConfig) -> String:
+	match config.tile_type:
+		TileConfig.TileType.SHOP:
+			return "SHOP"
+		TileConfig.TileType.PRISON:
+			return "JAIL"
+		_:
+			return "START" if config.tile_id == 0 else str(config.tile_id)
 
 ## 由 BoardView 监听 EventBus.tile_ownership_updated 后调用。
 ## 严禁对整张建筑直染：BodySprite 保持纯白保护暖光橱窗/金色尖顶，仅 RoofMask 施加归属色。

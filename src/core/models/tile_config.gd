@@ -8,7 +8,8 @@ enum TileType {
 	PROPERTY,  # 可购买地产
 	REST,      # 街角休息格：无事发生（Phase 3 默认棋盘不再使用，保留兼容旧地图）
 	CHANCE,    # 命运格：踩中随机抽取奖惩事件
-	HOSPITAL   # 医院禁足格：踩中后下一回合跳过行动
+	PRISON,    # 监狱禁足格：踩中后下一回合跳过行动
+	SHOP       # 商店格：出生不触发，掷骰走入（停留）时进入卡牌商店
 }
 
 @export var tile_id: int = 0

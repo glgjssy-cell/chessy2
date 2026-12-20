@@ -1,7 +1,7 @@
 class_name StatePreRoll
 extends TurnState
 ## Phase 3：掷骰前自由行动阶段。
-## 人类：解锁手牌栏与掷骰按钮，可用 1~N 张道具卡后再掷骰。
+## 人类：解锁手牌栏与全屏点击掷骰，可用 1~N 张道具卡后再掷骰。
 ## AI：0.4s 后调用 AIController.decide_pre_roll_card 自动决策，展示 0.5s 后进入移动。
 
 var _card_request_connected: bool = false
@@ -22,7 +22,7 @@ func enter(_context: Dictionary = {}) -> void:
 				human,
 				fsm.board_data,
 				fsm.tile_runtimes,
-				DialogueManager.rival_affection
+				DialogueManager.rival_excitement
 			)
 			if not decision.is_empty():
 				var card_id: String = str(decision.get("card_id", ""))
@@ -39,7 +39,7 @@ func enter(_context: Dictionary = {}) -> void:
 		_card_request_connected = true
 		EventBus.card_use_requested.connect(_on_card_use_requested)
 		_roll_connected = true
-		EventBus.roll_button_pressed.connect(_on_roll_button_pressed)
+		EventBus.roll_requested.connect(_on_roll_requested)
 
 func exit() -> void:
 	EventBus.pre_roll_phase_changed.emit(false)
@@ -47,7 +47,7 @@ func exit() -> void:
 		EventBus.card_use_requested.disconnect(_on_card_use_requested)
 		_card_request_connected = false
 	if _roll_connected:
-		EventBus.roll_button_pressed.disconnect(_on_roll_button_pressed)
+		EventBus.roll_requested.disconnect(_on_roll_requested)
 		_roll_connected = false
 
 func _on_card_use_requested(card_id: String, target_param: int) -> void:
@@ -58,7 +58,7 @@ func _on_card_use_requested(card_id: String, target_param: int) -> void:
 		return
 	CardSystem.use_card(p, card_id, target_param, fsm.tile_runtimes)
 
-func _on_roll_button_pressed() -> void:
+func _on_roll_requested() -> void:
 	if fsm.current_state == self:
 		fsm.transition_to(&"StateMoving")
 

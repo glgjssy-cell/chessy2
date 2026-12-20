@@ -43,14 +43,25 @@ func knockback(player: PlayerState, steps: int) -> void:
 		player.current_tile_id = get_previous_tile_id(player.current_tile_id)
 	EventBus.pawn_teleport_requested.emit(player.player_id, player.current_tile_id, "knockback")
 
+## 战败入狱：从当前格的下一格沿 next_tile_id 向前遍历，进入第一座监狱（可跨圈）。
+## 不包含出发格本身；棋盘无监狱时返回 -1 且不移动棋子。
 func send_to_jail_tile(player: PlayerState) -> int:
-	var jail_tile_id: int = -1
-	for key: int in board_data.keys():
-		var cfg: TileConfig = board_data[key] as TileConfig
-		if cfg != null and cfg.tile_type == TileConfig.TileType.HOSPITAL:
-			jail_tile_id = cfg.tile_id
-			break
+	var jail_tile_id: int = find_next_prison_tile(player.current_tile_id)
 	if jail_tile_id >= 0:
 		player.current_tile_id = jail_tile_id
 		EventBus.pawn_teleport_requested.emit(player.player_id, jail_tile_id, "jail")
 	return jail_tile_id
+
+func find_next_prison_tile(from_tile_id: int) -> int:
+	var cursor: int = from_tile_id
+	for _i: int in range(board_data.size()):
+		var cfg: TileConfig = board_data.get(cursor) as TileConfig
+		if cfg == null:
+			return -1
+		cursor = cfg.next_tile_id
+		var next_cfg: TileConfig = board_data.get(cursor) as TileConfig
+		if next_cfg == null:
+			return -1
+		if next_cfg.tile_type == TileConfig.TileType.PRISON:
+			return cursor
+	return -1

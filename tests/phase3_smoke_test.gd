@@ -1,5 +1,5 @@
 extends SceneTree
-## Phase 3 纯逻辑回归：道具卡 / 命运事件 / 好感度裁剪 / 分支规则 / AI 用卡决策。
+## Phase 3 纯逻辑回归：道具卡 / 命运事件 / 兴奋值裁剪 / 分支规则 / AI 用卡决策。
 ## 注意：自定义主循环脚本编译期看不到 Autoload 标识符，凡依赖 EventBus 的脚本一律 load() 延迟加载。
 ## 运行：godot --headless --path <project> --script res://tests/phase3_smoke_test.gd
 
@@ -62,46 +62,53 @@ func _initialize() -> void:
 			failed = true
 			break
 
-	# --- 3. 好感度裁剪与分支规则 ---
+	# --- 3. 兴奋值裁剪与分支规则 ---
 	dm.rules = PresetDialogues.build_demo_rules("青柠")
 	if dm.rules.size() < 20:
 		printerr("[FAIL] Phase 3 对话规则不足 20 条: ", dm.rules.size())
 		failed = true
-	dm.call("add_affection", 30)
-	if int(dm.get("rival_affection")) != 30:
-		printerr("[FAIL] 好感度增加错误")
+	dm.call("add_excitement", 30)
+	if int(dm.get("rival_excitement")) != 30:
+		printerr("[FAIL] 兴奋值增加错误")
 		failed = true
-	dm.call("add_affection", 1000)
-	if int(dm.get("rival_affection")) != 100:
-		printerr("[FAIL] 好感度上限裁剪错误")
+	dm.call("add_excitement", 1000)
+	if int(dm.get("rival_excitement")) != 100:
+		printerr("[FAIL] 兴奋值上限裁剪错误")
 		failed = true
-	dm.call("add_affection", -1000)
-	if int(dm.get("rival_affection")) != -100:
-		printerr("[FAIL] 好感度下限裁剪错误")
+	dm.call("reset_session")
+	dm.call("add_excitement", -1000)
+	if int(dm.get("rival_excitement")) != 0:
+		printerr("[FAIL] 兴奋值下限裁剪错误")
 		failed = true
 
 	var start_rule: DialogueRule = null
 	var plea_rule: DialogueRule = null
-	var mercy_rule: DialogueRule = null
+	var taunt_rule: DialogueRule = null
 	for rule: DialogueRule in dm.rules:
 		if rule.rule_id == "match_start_intro":
 			start_rule = rule
 		elif rule.rule_id == "toll_ai_suffers_plea":
 			plea_rule = rule
-		elif rule.rule_id == "toll_mercy_high_affection":
-			mercy_rule = rule
+		elif rule.rule_id == "toll_rival_taunt":
+			taunt_rule = rule
 	if (start_rule == null or start_rule.choices.size() != 2
 		or plea_rule == null or plea_rule.choices.size() != 2):
 		printerr("[FAIL] 开局 / 求情分支选项数量错误")
 		failed = true
-	if mercy_rule == null or mercy_rule.default_effect_tag != "rival_mercy_30":
-		printerr("[FAIL] 高好感心软效果标签错误")
+	# 宿敌嘲讽规则：兴奋值 >60 触发（min_excitement=61）
+	if taunt_rule == null or taunt_rule.min_excitement != 61 or taunt_rule.max_excitement != 100:
+		printerr("[FAIL] 宿敌嘲讽兴奋阈值错误")
 		failed = true
-	else:
-		var first_choice: Dictionary = plea_rule.choices[0]
-		if int(first_choice.get("affection_delta", 0)) != 20 or str(first_choice.get("effect_tag", "")) != "discount_30":
-			printerr("[FAIL] 求情选项字段错误: ", first_choice)
+	# 心软规则已删除，不应再存在
+	for rule: DialogueRule in dm.rules:
+		if rule.rule_id == "toll_mercy_high_affection":
+			printerr("[FAIL] 心软规则未删除")
 			failed = true
+			break
+	var first_choice: Dictionary = plea_rule.choices[0]
+	if int(first_choice.get("excitement_delta", 0)) != -20 or str(first_choice.get("effect_tag", "")) != "discount_30":
+		printerr("[FAIL] 求情选项字段错误: ", first_choice)
+		failed = true
 
 	# --- 4. AI 掷骰前用卡决策 ---
 	var ai_p: PlayerState = PlayerState.new(2, "AI", true, Color.BLUE, 0)
@@ -123,7 +130,7 @@ func _initialize() -> void:
 		printerr("[FAIL] AI 未在危险地段开护盾: ", shield_decision)
 		failed = true
 
-	# 4b. 普通好感 -> 积极放路障；高好感且无 AI 高价房 -> 克制
+	# 4b. 常规兴奋 -> 积极放路障
 	ai_runtimes[1].owner_id = 2
 	ai_runtimes[2].owner_id = -1
 	ai_p.hand_cards = ["roadblock"]
@@ -132,21 +139,15 @@ func _initialize() -> void:
 	)
 	var block_tile: int = int(block_decision.get("param", -1))
 	if str(block_decision.get("card_id", "")) != "roadblock" or block_tile < 1 or block_tile > 4:
-		printerr("[FAIL] AI 常规好感未放路障: ", block_decision)
-		failed = true
-	var kind_decision: Dictionary = ai.call(
-		"decide_pre_roll_card", ai_p, human, board, ai_runtimes, 30
-	)
-	if not kind_decision.is_empty():
-		printerr("[FAIL] AI 高好感仍骚扰人类: ", kind_decision)
+		printerr("[FAIL] AI 常规兴奋未放路障: ", block_decision)
 		failed = true
 
-	# 4c. 宿敌好感 -> 优先路障
+	# 4c. 兴奋值 >60（上头）-> 优先路障
 	var rival_decision: Dictionary = ai.call(
-		"decide_pre_roll_card", ai_p, human, board, ai_runtimes, -30
+		"decide_pre_roll_card", ai_p, human, board, ai_runtimes, 70
 	)
 	if str(rival_decision.get("card_id", "")) != "roadblock":
-		printerr("[FAIL] AI 宿敌未优先用路障: ", rival_decision)
+		printerr("[FAIL] AI 高兴奋未优先用路障: ", rival_decision)
 		failed = true
 
 	# 4d. 遥控骰子 -> 返回合法步数
@@ -163,5 +164,5 @@ func _initialize() -> void:
 	if failed:
 		quit(1)
 	else:
-		print("[PASS] Phase 3 逻辑测试：三张道具卡 / 命运事件池 / 好感度裁剪 / 分支规则 / AI 用卡决策均正常")
+		print("[PASS] Phase 3 逻辑测试：三张道具卡 / 命运事件池 / 兴奋值裁剪 / 分支规则 / AI 用卡决策均正常")
 		quit(0)

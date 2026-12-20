@@ -7,6 +7,7 @@ static func build_demo_rules(rival_name: String) -> Array[DialogueRule]:
 	var rules: Array[DialogueRule] = []
 
 	# 1. 开局：阻塞式 2 句（平静 -> 得意）+ 末尾态度选择
+	# 兴奋值语义：越挑衅越上头。友好态度降低兴奋值，挑衅抬高兴奋值。
 	rules.append(_make(
 		"match_start_intro", DialogueRule.TriggerType.MATCH_START, DialogueRule.Mode.MODAL,
 		100, true, 0, -1, 0.0,
@@ -14,11 +15,11 @@ static func build_demo_rules(rival_name: String) -> Array[DialogueRule]:
 			_line(rival_name, "normal", "哦，你来了。棋盘我可是提前研究过好几遍的。"),
 			_line(rival_name, "smug", "规则我都懂，今天可不会在棋盘上手下留情哦！"),
 		],
-		-999, 999,
+		0, 100,
 		[
-			_choice("友谊第一，今天开心就好~", 10, "none", "touched",
+			_choice("友谊第一，今天开心就好~", -10, "none", "touched",
 				"哼哼，算你会说话，那我稍微温柔一点咯。"),
-			_choice("准备好破产求饶吧！", -10, "none", "angry",
+			_choice("准备好破产求饶吧！", 10, "none", "angry",
 				"好大的口气！看谁先把谁的地皮买光！"),
 		]
 	))
@@ -33,26 +34,15 @@ static func build_demo_rules(rival_name: String) -> Array[DialogueRule]:
 		]
 	))
 
-	# 3. 高好感反哺：AI 主动心软减免人类 30% 过路费（无选项，靠 default_effect_tag 回传）
-	rules.append(_make(
-		"toll_mercy_high_affection", DialogueRule.TriggerType.TOLL_PAID, DialogueRule.Mode.MODAL,
-		98, false, 3, 0, 0.25,
-		[
-			_line(rival_name, "touched", "咳，看你周转挺辛苦的，这次给你算友情价七折好啦！"),
-			_line(rival_name, "normal", "别误会，只是今天心情不错而已。"),
-		],
-		20, 999, [], "rival_mercy_30"
-	))
-
-	# 4. 宿敌嘲讽：低好感时人类踩中 AI 地产，AI 寸步不让
+	# 3. 宿敌嘲讽：兴奋值 >60（上头）时人类踩中 AI 地产，AI 寸步不让
 	rules.append(_make(
 		"toll_rival_taunt", DialogueRule.TriggerType.TOLL_PAID, DialogueRule.Mode.BARK,
 		97, false, 2, 0, 0.0,
 		[_line(rival_name, "angry", "哼，宿敌见面分外眼红，这租一分都别想少！")],
-		-999, -20
+		61, 100
 	))
 
-	# 5. AI 踩中人类高额地产：求情分支（玩家决定是否打七折）
+	# 4. AI 踩中人类高额地产：求情分支（玩家决定是否打七折）
 	rules.append(_make(
 		"toll_ai_suffers_plea", DialogueRule.TriggerType.TOLL_PAID, DialogueRule.Mode.MODAL,
 		92, true, 0, 1, 0.30,
@@ -60,11 +50,11 @@ static func build_demo_rules(rival_name: String) -> Array[DialogueRule]:
 			_line(rival_name, "panic", "呜……怎么偏偏停在你这块高价地！"),
 			_line(rival_name, "angry", "我现金都快见底了，求你高抬贵手……"),
 		],
-		-999, 999,
+		0, 100,
 		[
-			_choice("看在你这么惨的份上，收你七折吧", 20, "discount_30", "touched",
+			_choice("看在你这么惨的份上，收你七折吧", -20, "discount_30", "touched",
 				"诶？！真的假的……谢啦，这份人情我记下了！"),
-			_choice("商场上没有情面，一分都不能少！", -15, "none", "angry",
+			_choice("商场上没有情面，一分都不能少！", 15, "none", "angry",
 				"魔鬼！大奸商！你给我等着瞧！"),
 		]
 	))
@@ -131,7 +121,7 @@ static func build_demo_rules(rival_name: String) -> Array[DialogueRule]:
 		]
 	))
 
-	# --- Phase 3 新增气泡差分：路障 / 护盾 / 医院 / 命运 ---
+	# --- Phase 3 新增气泡差分：路障 / 护盾 / 监狱 / 命运 ---
 	# 14. 人类踩中路障：AI 得意
 	rules.append(_make(
 		"roadblock_hit_human_bark", DialogueRule.TriggerType.ROADBLOCK_HIT, DialogueRule.Mode.BARK,
@@ -156,15 +146,15 @@ static func build_demo_rules(rival_name: String) -> Array[DialogueRule]:
 		45, false, 2, 1, 0.0,
 		[_line(rival_name, "smug", "多亏这层护盾，你的租金我一分都不用付咯~")]
 	))
-	# 18. 人类进医院：幸灾乐祸
+	# 18. 人类进监狱：幸灾乐祸
 	rules.append(_make(
-		"hospital_human_bark", DialogueRule.TriggerType.HOSPITAL_STAY, DialogueRule.Mode.BARK,
+		"prison_human_bark", DialogueRule.TriggerType.PRISON_STAY, DialogueRule.Mode.BARK,
 		40, false, 2, 0, 0.0,
-		[_line(rival_name, "smug", "进医院啦？好好休养，下回合见咯~")]
+		[_line(rival_name, "smug", "进监狱啦？好好休养，下回合见咯~")]
 	))
-	# 19. AI 进医院 / 禁足：委屈
+	# 19. AI 进监狱 / 禁足：委屈
 	rules.append(_make(
-		"hospital_ai_bark", DialogueRule.TriggerType.HOSPITAL_STAY, DialogueRule.Mode.BARK,
+		"prison_ai_bark", DialogueRule.TriggerType.PRISON_STAY, DialogueRule.Mode.BARK,
 		40, false, 2, 1, 0.0,
 		[_line(rival_name, "panic", "脚好痛……下回合我一定加倍讨回来！")]
 	))
@@ -193,14 +183,14 @@ static func _line(speaker_name: String, emotion: String, text: String) -> Dictio
 ## Phase 3：构造一个分支选项字典。
 static func _choice(
 	choice_text: String,
-	affection_delta: int,
+	excitement_delta: int,
 	effect_tag: String,
 	reply_emotion: String,
 	reply_text: String
 ) -> Dictionary:
 	return {
 		"choice_text": choice_text,
-		"affection_delta": affection_delta,
+		"excitement_delta": excitement_delta,
 		"effect_tag": effect_tag,
 		"reply_emotion": reply_emotion,
 		"reply_text": reply_text,
@@ -216,8 +206,8 @@ static func _make(
 	actor_is_ai: int,
 	min_toll_ratio: float,
 	lines: Array[Dictionary],
-	min_affection: int = -999,
-	max_affection: int = 999,
+	min_excitement: int = 0,
+	max_excitement: int = 100,
 	choices: Array[Dictionary] = [],
 	default_effect_tag: String = "none"
 ) -> DialogueRule:
@@ -231,8 +221,8 @@ static func _make(
 	rule.actor_is_ai = actor_is_ai
 	rule.min_toll_ratio = min_toll_ratio
 	rule.lines = lines
-	rule.min_affection = min_affection
-	rule.max_affection = max_affection
+	rule.min_excitement = min_excitement
+	rule.max_excitement = max_excitement
 	rule.choices = choices
 	rule.default_effect_tag = default_effect_tag
 	return rule

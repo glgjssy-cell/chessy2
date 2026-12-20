@@ -16,6 +16,8 @@ var tile_runtimes: Dictionary = {}    # tile_id (int) -> TileRuntime
 var economy: EconomySystem
 var ai_profile: CharacterProfile
 var challenge_manager: ChallengeManager
+## 商店落点结算器（由 main_game 注入）；踩中 SHOP 格时由 StateLanded await 调用。
+var shop_tile: ShopTile
 var match_started: bool = false
 
 func _ready() -> void:

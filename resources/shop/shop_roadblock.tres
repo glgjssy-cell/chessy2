@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="ShopCardData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/shop/shop_card_data.gd" id="1_card"]
+
+[resource]
+script = ExtResource("1_card")
+card_id = "roadblock"
+base_price = 120
+shop_weight = 30
+ai_priority = 80
