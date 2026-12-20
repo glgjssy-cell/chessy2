@@ -1,0 +1,10 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/entities/pawn_actor.gd" id="1_pawn"]
+
+[node name="PawnActor" type="Node2D"]
+script = ExtResource("1_pawn")
+
+[node name="AnimSprite" type="AnimatedSprite2D" parent="."]
+offset = Vector2(0, -18)
+texture_filter = 1

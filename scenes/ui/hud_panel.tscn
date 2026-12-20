@@ -1,0 +1,235 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://src/ui/hud_panel.gd" id="1_hud"]
+[ext_resource type="Theme" path="res://assets/fonts/cjk_theme.tres" id="2_theme"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/ui_panel_parchment_9p.png" id="3_panel"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/icon_dice_faces.png" id="4_dice"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/icon_status_badges.png" id="5_badges"]
+[ext_resource type="PackedScene" path="res://scenes/ui/qingning_portrait_ui.tscn" id="6_portrait"]
+
+[sub_resource type="AtlasTexture" id="Atlas_dice"]
+atlas = ExtResource("4_dice")
+region = Rect2(0, 0, 64, 64)
+
+[sub_resource type="AtlasTexture" id="Atlas_badge"]
+atlas = ExtResource("5_badges")
+region = Rect2(0, 0, 32, 32)
+
+[node name="HudPanel" type="CanvasLayer"]
+script = ExtResource("1_hud")
+
+[node name="Root" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture_filter = 1
+theme = ExtResource("2_theme")
+
+[node name="PlayerBarP1" type="NinePatchRect" parent="Root"]
+offset_left = 20.0
+offset_top = 16.0
+offset_right = 320.0
+offset_bottom = 90.0
+texture = ExtResource("3_panel")
+patch_margin_left = 16
+patch_margin_top = 16
+patch_margin_right = 16
+patch_margin_bottom = 16
+
+[node name="P1Label" type="Label" parent="Root/PlayerBarP1"]
+offset_left = 18.0
+offset_top = 12.0
+offset_right = 250.0
+offset_bottom = 38.0
+theme_override_colors/font_color = Color(0.968627, 0.945098, 0.890196, 1)
+theme_override_font_sizes/font_size = 18
+text = "P1 (你)：¥8000"
+
+[node name="BadgeSprite" type="TextureRect" parent="Root/PlayerBarP1"]
+offset_left = 254.0
+offset_top = 20.0
+offset_right = 286.0
+offset_bottom = 52.0
+texture = SubResource("Atlas_badge")
+texture_filter = 1
+expand_mode = 1
+
+[node name="PlayerBarP2" type="NinePatchRect" parent="Root"]
+offset_left = 960.0
+offset_top = 16.0
+offset_right = 1260.0
+offset_bottom = 90.0
+texture = ExtResource("3_panel")
+patch_margin_left = 16
+patch_margin_top = 16
+patch_margin_right = 16
+patch_margin_bottom = 16
+
+[node name="P2Label" type="Label" parent="Root/PlayerBarP2"]
+offset_left = 18.0
+offset_top = 12.0
+offset_right = 282.0
+offset_bottom = 38.0
+theme_override_colors/font_color = Color(0.988235, 0.870588, 0.517647, 1)
+theme_override_font_sizes/font_size = 18
+text = "P2 (青柠)：¥8000"
+
+[node name="HudOpponentCard" type="Control" parent="Root"]
+offset_left = 848.0
+offset_top = 6.0
+offset_right = 952.0
+offset_bottom = 110.0
+mouse_filter = 2
+
+[node name="AvatarFrameBorder" type="NinePatchRect" parent="Root/HudOpponentCard"]
+offset_right = 104.0
+offset_bottom = 104.0
+texture = ExtResource("3_panel")
+patch_margin_left = 10
+patch_margin_top = 10
+patch_margin_right = 10
+patch_margin_bottom = 10
+mouse_filter = 2
+
+[node name="AvatarClipBox" type="Control" parent="Root/HudOpponentCard/AvatarFrameBorder"]
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 96.0
+offset_bottom = 96.0
+clip_contents = true
+mouse_filter = 2
+
+[node name="QingningPortraitUI" parent="Root/HudOpponentCard/AvatarFrameBorder/AvatarClipBox" instance=ExtResource("6_portrait")]
+
+[node name="TurnLabel" type="Label" parent="Root"]
+offset_left = 24.0
+offset_top = 98.0
+offset_right = 480.0
+offset_bottom = 134.0
+theme_override_colors/font_color = Color(0.784314, 0.733333, 0.847059, 1)
+theme_override_font_sizes/font_size = 20
+text = "当前回合：-"
+
+[node name="DiceLabel" type="Label" parent="Root"]
+offset_left = 508.0
+offset_top = 22.0
+offset_right = 690.0
+offset_bottom = 58.0
+theme_override_colors/font_color = Color(0.968627, 0.945098, 0.890196, 1)
+theme_override_font_sizes/font_size = 20
+text = "骰子点数：-"
+
+[node name="DiceFace" type="TextureRect" parent="Root"]
+offset_left = 696.0
+offset_top = 12.0
+offset_right = 756.0
+offset_bottom = 72.0
+texture = SubResource("Atlas_dice")
+texture_filter = 1
+expand_mode = 1
+pivot_offset = Vector2(30, 30)
+
+[node name="DicePanelBg" type="NinePatchRect" parent="Root"]
+offset_left = 1006.0
+offset_top = 606.0
+offset_right = 1250.0
+offset_bottom = 692.0
+texture = ExtResource("3_panel")
+patch_margin_left = 16
+patch_margin_top = 16
+patch_margin_right = 16
+patch_margin_bottom = 16
+
+[node name="RollButton" type="Button" parent="Root"]
+offset_left = 1026.0
+offset_top = 618.0
+offset_right = 1230.0
+offset_bottom = 680.0
+theme_override_font_sizes/font_size = 22
+text = "掷骰子 (Roll)"
+
+[node name="PropertyPanel" type="NinePatchRect" parent="Root"]
+offset_left = 440.0
+offset_top = 250.0
+offset_right = 840.0
+offset_bottom = 450.0
+texture = ExtResource("3_panel")
+patch_margin_left = 16
+patch_margin_top = 16
+patch_margin_right = 16
+patch_margin_bottom = 16
+visible = false
+
+[node name="PropertyTitle" type="Label" parent="Root/PropertyPanel"]
+offset_left = 20.0
+offset_top = 16.0
+offset_right = 380.0
+offset_bottom = 96.0
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+theme_override_colors/font_color = Color(0.988235, 0.870588, 0.517647, 1)
+theme_override_font_sizes/font_size = 20
+text = ""
+
+[node name="PropertyCost" type="Label" parent="Root/PropertyPanel"]
+offset_left = 20.0
+offset_top = 100.0
+offset_right = 380.0
+offset_bottom = 132.0
+horizontal_alignment = 1
+theme_override_colors/font_color = Color(0.968627, 0.945098, 0.890196, 1)
+theme_override_font_sizes/font_size = 18
+text = ""
+
+[node name="ConfirmButton" type="Button" parent="Root/PropertyPanel"]
+offset_left = 30.0
+offset_top = 146.0
+offset_right = 192.0
+offset_bottom = 190.0
+theme_override_font_sizes/font_size = 16
+text = "确认购买/升级"
+
+[node name="CancelButton" type="Button" parent="Root/PropertyPanel"]
+offset_left = 208.0
+offset_top = 146.0
+offset_right = 370.0
+offset_bottom = 190.0
+theme_override_font_sizes/font_size = 16
+text = "放弃"
+
+[node name="MatchEndPanel" type="NinePatchRect" parent="Root"]
+offset_left = 390.0
+offset_top = 220.0
+offset_right = 890.0
+offset_bottom = 500.0
+texture = ExtResource("3_panel")
+patch_margin_left = 16
+patch_margin_top = 16
+patch_margin_right = 16
+patch_margin_bottom = 16
+visible = false
+
+[node name="ResultLabel" type="Label" parent="Root/MatchEndPanel"]
+offset_left = 20.0
+offset_top = 24.0
+offset_right = 480.0
+offset_bottom = 200.0
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+theme_override_colors/font_color = Color(0.968627, 0.945098, 0.890196, 1)
+theme_override_font_sizes/font_size = 28
+text = ""
+
+[node name="RestartButton" type="Button" parent="Root/MatchEndPanel"]
+offset_left = 160.0
+offset_top = 224.0
+offset_right = 340.0
+offset_bottom = 270.0
+theme_override_font_sizes/font_size = 20
+text = "重新开始"

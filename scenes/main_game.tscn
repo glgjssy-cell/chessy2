@@ -1,0 +1,70 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://src/main_game.gd" id="1_main"]
+[ext_resource type="Script" path="res://src/entities/board_view.gd" id="2_board"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud_panel.tscn" id="3_hud"]
+[ext_resource type="Script" path="res://src/fsm/turn_state_machine.gd" id="4_fsm"]
+[ext_resource type="Script" path="res://src/fsm/states/state_turn_start.gd" id="5_sts"]
+[ext_resource type="Script" path="res://src/fsm/states/state_pre_roll.gd" id="6_spr"]
+[ext_resource type="Script" path="res://src/fsm/states/state_moving.gd" id="7_sm"]
+[ext_resource type="Script" path="res://src/fsm/states/state_turn_end.gd" id="8_ste"]
+[ext_resource type="Script" path="res://src/fsm/states/state_landed.gd" id="9_sl"]
+[ext_resource type="Script" path="res://src/fsm/states/state_match_over.gd" id="10_smo"]
+[ext_resource type="Script" path="res://src/ui/dialogue_overlay.gd" id="11_overlay"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/bg_tabletop.webp" id="12_bg"]
+[ext_resource type="PackedScene" path="res://scenes/ui/challenge_overlay.tscn" id="13_challenge"]
+
+[node name="MainGame" type="Node2D"]
+script = ExtResource("1_main")
+
+[node name="BackgroundLayer" type="CanvasLayer" parent="."]
+layer = -1
+
+[node name="TabletopMap" type="TextureRect" parent="BackgroundLayer"]
+texture = ExtResource("12_bg")
+texture_filter = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+stretch_mode = 6
+expand_mode = 1
+
+[node name="BoardView" type="Node2D" parent="."]
+position = Vector2(640, 164)
+scale = Vector2(2, 2)
+texture_filter = 1
+script = ExtResource("2_board")
+
+[node name="ObjectsLayer" type="Node2D" parent="BoardView"]
+y_sort_enabled = true
+
+[node name="HudPanel" parent="." instance=ExtResource("3_hud")]
+
+[node name="DialogueOverlay" type="CanvasLayer" parent="."]
+script = ExtResource("11_overlay")
+
+[node name="ChallengeOverlayLayer" parent="." instance=ExtResource("13_challenge")]
+
+[node name="TurnStateMachine" type="Node" parent="."]
+script = ExtResource("4_fsm")
+
+[node name="StateTurnStart" type="Node" parent="TurnStateMachine"]
+script = ExtResource("5_sts")
+
+[node name="StatePreRoll" type="Node" parent="TurnStateMachine"]
+script = ExtResource("6_spr")
+
+[node name="StateMoving" type="Node" parent="TurnStateMachine"]
+script = ExtResource("7_sm")
+
+[node name="StateLanded" type="Node" parent="TurnStateMachine"]
+script = ExtResource("9_sl")
+
+[node name="StateTurnEnd" type="Node" parent="TurnStateMachine"]
+script = ExtResource("8_ste")
+
+[node name="StateMatchOver" type="Node" parent="TurnStateMachine"]
+script = ExtResource("10_smo")

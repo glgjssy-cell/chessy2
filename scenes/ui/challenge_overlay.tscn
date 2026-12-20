@@ -1,0 +1,89 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/challenge/ui/challenge_overlay.gd" id="1_overlay"]
+[ext_resource type="Script" path="res://src/challenge/challenge_manager.gd" id="2_manager"]
+
+[node name="ChallengeOverlayLayer" type="CanvasLayer"]
+layer = 30
+script = ExtResource("1_overlay")
+
+[node name="ChallengeManager" type="Node" parent="."]
+script = ExtResource("2_manager")
+
+[node name="PassPromptPanel" type="PanelContainer" parent="."]
+visible = false
+anchors_preset = 12
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 430.0
+offset_top = -168.0
+offset_right = 850.0
+offset_bottom = -52.0
+grow_horizontal = 2
+
+[node name="PromptVBox" type="VBoxContainer" parent="PassPromptPanel"]
+
+[node name="TargetLabel" type="Label" parent="PassPromptPanel/PromptVBox"]
+text = "对手"
+horizontal_alignment = 1
+
+[node name="DetailLabel" type="Label" parent="PassPromptPanel/PromptVBox"]
+text = ""
+horizontal_alignment = 1
+
+[node name="IndexLabel" type="Label" parent="PassPromptPanel/PromptVBox"]
+text = "是否发起挑战？"
+horizontal_alignment = 1
+
+[node name="CountdownBar" type="ProgressBar" parent="PassPromptPanel/PromptVBox"]
+value = 100.0
+show_percentage = false
+
+[node name="ButtonRow" type="HBoxContainer" parent="PassPromptPanel/PromptVBox"]
+
+[node name="ChallengeButton" type="Button" parent="PassPromptPanel/PromptVBox/ButtonRow"]
+text = "发起挑战"
+size_flags_horizontal = 3
+
+[node name="SkipButton" type="Button" parent="PassPromptPanel/PromptVBox/ButtonRow"]
+text = "放行 / 跳过"
+size_flags_horizontal = 3
+
+[node name="VersusCutInRoot" type="Control" parent="."]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="AttackerCutIn" type="Panel" parent="VersusCutInRoot"]
+offset_left = 250.0
+offset_top = 210.0
+offset_right = 590.0
+offset_bottom = 360.0
+
+[node name="Label" type="Label" parent="VersusCutInRoot/AttackerCutIn"]
+text = "挑战者"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="DefenderCutIn" type="Panel" parent="VersusCutInRoot"]
+offset_left = 830.0
+offset_top = 210.0
+offset_right = 1170.0
+offset_bottom = 360.0
+
+[node name="Label" type="Label" parent="VersusCutInRoot/DefenderCutIn"]
+text = "防守方"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ArenaMountRoot" type="Control" parent="."]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="DimmerBackdrop" type="ColorRect" parent="ArenaMountRoot"]
+color = Color(0.05, 0.03, 0.08, 0.72)
+mouse_filter = 1

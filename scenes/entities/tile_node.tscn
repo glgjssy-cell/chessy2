@@ -1,0 +1,98 @@
+[gd_scene load_steps=17 format=3]
+
+[ext_resource type="Script" path="res://src/entities/tile_node.gd" id="1_tile"]
+[ext_resource type="Texture2D" path="res://assets/sprites/tiles/tile_start.png" id="2_start"]
+[ext_resource type="Texture2D" path="res://assets/sprites/tiles/tile_property_base.png" id="3_property"]
+[ext_resource type="Texture2D" path="res://assets/sprites/tiles/tile_rest.png" id="4_rest"]
+[ext_resource type="Texture2D" path="res://assets/sprites/tiles/tile_chance.png" id="5_chance"]
+[ext_resource type="Texture2D" path="res://assets/sprites/tiles/tile_hospital.png" id="6_hospital"]
+[ext_resource type="Texture2D" path="res://assets/sprites/buildings/split_tint/bldg_lv0_flag_body.png" id="7_b0_body"]
+[ext_resource type="Texture2D" path="res://assets/sprites/buildings/split_tint/bldg_lv0_flag_roof_mask.png" id="8_b0_roof"]
+[ext_resource type="Texture2D" path="res://assets/sprites/buildings/split_tint/bldg_lv1_cottage_body.png" id="9_b1_body"]
+[ext_resource type="Texture2D" path="res://assets/sprites/buildings/split_tint/bldg_lv1_cottage_roof_mask.png" id="10_b1_roof"]
+[ext_resource type="Texture2D" path="res://assets/sprites/buildings/split_tint/bldg_lv2_shop_body.png" id="11_b2_body"]
+[ext_resource type="Texture2D" path="res://assets/sprites/buildings/split_tint/bldg_lv2_shop_roof_mask.png" id="12_b2_roof"]
+[ext_resource type="Texture2D" path="res://assets/sprites/buildings/split_tint/bldg_lv3_landmark_body.png" id="13_b3_body"]
+[ext_resource type="Texture2D" path="res://assets/sprites/buildings/split_tint/bldg_lv3_landmark_roof_mask.png" id="14_b3_roof"]
+[ext_resource type="Texture2D" path="res://assets/sprites/buildings/prop_roadblock.png" id="15_roadblock"]
+
+[node name="TileNode" type="Node2D"]
+script = ExtResource("1_tile")
+
+[node name="TileSprite" type="Sprite2D" parent="."]
+texture = ExtResource("2_start")
+offset = Vector2(0, 4)
+
+[node name="OwnerMarker" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(0, -16, 32, 0, 0, 16, -32, 0)
+color = Color(1, 1, 1, 0.35)
+visible = false
+
+[node name="SelectHighlight" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(0, -17, 33, 0, 0, 17, -33, 0)
+color = Color(0.988235, 0.870588, 0.517647, 0.75)
+visible = false
+
+[node name="Building" type="Node2D" parent="."]
+
+[node name="BodySprite" type="Sprite2D" parent="Building"]
+texture = ExtResource("9_b1_body")
+offset = Vector2(0, -16)
+
+[node name="RoofMaskSprite" type="Sprite2D" parent="Building"]
+texture = ExtResource("10_b1_roof")
+offset = Vector2(0, -16)
+
+[node name="RoadblockSprite" type="Sprite2D" parent="."]
+texture = ExtResource("15_roadblock")
+offset = Vector2(0, -16)
+visible = false
+
+[node name="TileLabel" type="Label" parent="."]
+offset_left = -22.0
+offset_top = -9.0
+offset_right = 22.0
+offset_bottom = 10.0
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_colors/font_color = Color(0.968627, 0.945098, 0.890196, 1)
+theme_override_colors/font_outline_color = Color(0.078431, 0.05098, 0.117647, 0.9)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 11
+text = "0"
+
+[node name="BuildingLabel" type="Label" parent="."]
+offset_left = -24.0
+offset_top = -54.0
+offset_right = 24.0
+offset_bottom = -38.0
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_colors/font_color = Color(0.988235, 0.870588, 0.517647, 1)
+theme_override_colors/font_outline_color = Color(0.078431, 0.05098, 0.117647, 0.95)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 10
+text = ""
+visible = false
+
+[node name="RoadblockLabel" type="Label" parent="."]
+offset_left = -30.0
+offset_top = -10.0
+offset_right = 30.0
+offset_bottom = 10.0
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_colors/font_color = Color(0.988235, 0.909804, 0.929412, 1)
+theme_override_colors/font_outline_color = Color(0.16, 0.04, 0.06, 0.95)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 10
+text = "封街"
+visible = false
+
+[node name="ClickButton" type="Button" parent="."]
+offset_left = -32.0
+offset_top = -16.0
+offset_right = 32.0
+offset_bottom = 16.0
+mouse_filter = 2
+flat = true

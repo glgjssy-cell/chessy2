@@ -1,0 +1,26 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/ui/qingning_portrait_ui.gd" id="1_portrait"]
+
+[node name="QingningPortraitUI" type="Control"]
+custom_minimum_size = Vector2(600, 800)
+layout_mode = 3
+mouse_filter = 2
+texture_filter = 4
+script = ExtResource("1_portrait")
+
+[node name="BodyBase" type="TextureRect" parent="."]
+offset_right = 600.0
+offset_bottom = 800.0
+mouse_filter = 2
+texture_filter = 4
+stretch_mode = 2
+
+[node name="FacePatch" type="TextureRect" parent="."]
+offset_left = 175.0
+offset_top = 134.0
+offset_right = 375.0
+offset_bottom = 294.0
+mouse_filter = 2
+texture_filter = 4
+stretch_mode = 2

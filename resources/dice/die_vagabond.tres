@@ -1,0 +1,39 @@
+[gd_resource type="Resource" script_class="CustomDieResource" format=3]
+
+[ext_resource type="Script" path="res://src/challenge/data/die_face_data.gd" id="1_6oqvt"]
+[ext_resource type="Script" path="res://src/challenge/data/custom_die_resource.gd" id="2_le7vh"]
+
+[sub_resource type="Resource" id="Resource_rmclg"]
+script = ExtResource("1_6oqvt")
+base_value = 0
+special_tag = 3
+display_label = "骷髅"
+
+[sub_resource type="Resource" id="Resource_8oco1"]
+script = ExtResource("1_6oqvt")
+
+[sub_resource type="Resource" id="Resource_aup6k"]
+script = ExtResource("1_6oqvt")
+base_value = 2
+display_label = "2"
+
+[sub_resource type="Resource" id="Resource_5p1gm"]
+script = ExtResource("1_6oqvt")
+base_value = 5
+display_label = "5"
+
+[sub_resource type="Resource" id="Resource_p38f3"]
+script = ExtResource("1_6oqvt")
+base_value = 6
+display_label = "6"
+
+[sub_resource type="Resource" id="Resource_8qcvn"]
+script = ExtResource("1_6oqvt")
+base_value = 7
+special_tag = 2
+display_label = "7暴击"
+
+[resource]
+script = ExtResource("2_le7vh")
+die_name = "负债旅人·高爆契约骰"
+faces = Array[ExtResource("1_6oqvt")]([SubResource("Resource_rmclg"), SubResource("Resource_8oco1"), SubResource("Resource_aup6k"), SubResource("Resource_5p1gm"), SubResource("Resource_p38f3"), SubResource("Resource_8qcvn")])
