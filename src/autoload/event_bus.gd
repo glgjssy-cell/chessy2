@@ -126,3 +126,11 @@ signal jail_roll_started(player_id: int, required_value: int, is_ai: bool)
 signal jail_roll_requested()
 ## 判定结果：rolled_value >= required_value 即出狱，否则继续服刑。
 signal jail_roll_resolved(player_id: int, required_value: int, rolled_value: int, success: bool)
+
+# -----------------------------------------------------------------------------
+# 青柠专属事件挂点（事件内容尚未设计完成）
+# -----------------------------------------------------------------------------
+
+## 青柠掷骰走入监狱格时广播：当前按空白格放行、不入狱，也不播放入狱对话。
+## 后续事件只需 connect 此信号即可挂载，不影响现有回合流转；人类玩家踩中仍走正常入狱流程。
+signal qingning_prison_tile_landed(player_id: int, tile_id: int)

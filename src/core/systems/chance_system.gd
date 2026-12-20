@@ -6,8 +6,7 @@ extends RefCounted
 
 ## 可随机赠送的道具卡池（拾获装备事件使用）。
 const GRANTABLE_CARDS: Array[String] = [
-	"remote_dice", "roadblock", "rent_shield",
-	"wheel_of_fortune", "devil_pact", "hanged_man"
+	"remote_dice", "roadblock", "rent_shield"
 ]
 
 ## 抽 1 个命运事件并执行。返回：

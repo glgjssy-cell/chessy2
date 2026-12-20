@@ -3,7 +3,7 @@ extends CanvasLayer
 ## HUD：回合/骰子/双人资产面板、购地确认弹窗、终局结算面板。
 ## Phase 3：底部手牌栏、遥控骰子选点面板、状态徽章、命运事件浮层、路障选格提示。
 ## 【DirA 美术接入】黑曜石丝绒九宫格底板 + 亮色字体迁移；骰子图集切帧演出；
-## 三张暗黑塔罗手牌用 TextureButton 承载，附悬停上浮/微倾动画。
+## 道具卡手牌用 TextureButton 承载，附悬停上浮/微倾动画。
 ## 【交互改版】取消独立掷骰按钮：人类掷骰前阶段点击屏幕任意非交互区域即请求掷骰；
 ## 屏幕中央展示骰子并在掷骰时原地播放滚动动画（背景喷泉已移除）。
 
@@ -33,6 +33,13 @@ const TEX_CARD_SHIELD: Texture2D = preload("res://assets/sprites/ui/card_rent_sh
 @onready var match_end_panel: Control = $Root/MatchEndPanel
 @onready var result_label: Label = $Root/MatchEndPanel/ResultLabel
 @onready var restart_button: Button = $Root/MatchEndPanel/RestartButton
+
+## 倍速：默认 1×，右上角按钮在 1× / 2× 之间切换。
+## Engine.time_scale 统一缩放 create_timer / Tween / 动画，无需逐个改动时长常量。
+const SPEED_FAST: float = 2.0
+const SPEED_NORMAL: float = 1.0
+@onready var speed_button: Button = $Root/SpeedButton
+var _speed: float = SPEED_NORMAL
 
 var tile_configs: Dictionary = {}
 var _is_human_turn: bool = false
@@ -79,6 +86,10 @@ func _ready() -> void:
 	_dice_atlas = ($Root/DiceFace as TextureRect).texture as AtlasTexture
 	_badge_atlas = ($Root/PlayerBarP1/BadgeSprite as TextureRect).texture as AtlasTexture
 	_dice_base_pos = ($Root/DiceFace as TextureRect).position
+	# 网页端 canvas_items + expand 会随窗口宽高比改变逻辑视口；骰子锚在视口中心，
+	# 缓存的动画基准点必须跟着重算，否则滚动后会跳回旧的 1280x720 绝对坐标。
+	get_viewport().size_changed.connect(_on_viewport_size_changed)
+	call_deferred("_refresh_dice_base_position")
 
 	_build_phase3_ui()
 	# Rect2(145,42,270,270) 头部窗口零偏移缩放进 88x88 裁剪框。
@@ -108,6 +119,11 @@ func _ready() -> void:
 	cancel_button.pressed.connect(func() -> void: _answer_property(false))
 	restart_button.pressed.connect(_on_restart_pressed)
 
+	# 倍速：每次进入场景都从 1× 起步，按钮文案与引擎状态保持一致。
+	_apply_speed(SPEED_NORMAL)
+	_refresh_speed_button()
+	speed_button.pressed.connect(_on_speed_button_pressed)
+
 # -----------------------------------------------------------------------------
 # Phase 3 UI 构建（DirA 美术资源版）
 # -----------------------------------------------------------------------------
@@ -127,12 +143,17 @@ func _build_phase3_ui() -> void:
 	_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_status_label)
 
-	# 底部暗黑塔罗手牌栏（原生 120x160，间距 10px，底边中心为动画轴心）
+	# 底部道具卡手牌栏（原生 120x160，间距 10px，底边中心为动画轴心）。
+	# 贴底边而非写死 y=512：网页视口变高时手牌栏仍需贴住屏幕底部。
 	_hand_hint = Label.new()
+	_hand_hint.anchor_left = 0.0
+	_hand_hint.anchor_top = 1.0
+	_hand_hint.anchor_right = 0.0
+	_hand_hint.anchor_bottom = 1.0
 	_hand_hint.offset_left = 24.0
-	_hand_hint.offset_top = 512.0
+	_hand_hint.offset_top = -208.0
 	_hand_hint.offset_right = 520.0
-	_hand_hint.offset_bottom = 540.0
+	_hand_hint.offset_bottom = -180.0
 	_hand_hint.add_theme_font_size_override("font_size", 14)
 	_hand_hint.add_theme_color_override("font_color", COLOR_MUTED)
 	_hand_hint.text = "道具卡（仅掷骰前可用）："
@@ -140,17 +161,21 @@ func _build_phase3_ui() -> void:
 	root.add_child(_hand_hint)
 
 	_hand_box = Control.new()
-	_hand_box.position = Vector2(24.0, 546.0)
+	_hand_box.anchor_left = 0.0
+	_hand_box.anchor_top = 1.0
+	_hand_box.anchor_right = 0.0
+	_hand_box.anchor_bottom = 1.0
+	_hand_box.offset_left = 24.0
+	_hand_box.offset_top = -174.0
+	_hand_box.offset_right = 544.0
+	_hand_box.offset_bottom = -14.0
 	_hand_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_hand_box)
 	_rebuild_hand_buttons(_hand_cards)
 
 	# 遥控骰子点数选择面板（默认隐藏，九宫格 PanelContainer 由主题提供）
 	_dice_panel = PanelContainer.new()
-	_dice_panel.offset_left = 440.0
-	_dice_panel.offset_top = 96.0
-	_dice_panel.offset_right = 840.0
-	_dice_panel.offset_bottom = 208.0
+	_set_center_anchor(_dice_panel, -200.0, -264.0, 200.0, -152.0)
 	_dice_panel.visible = false
 	_dice_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_dice_panel)
@@ -172,10 +197,7 @@ func _build_phase3_ui() -> void:
 
 	# 命运事件浮层（屏幕中央，展示后自动淡出）
 	_chance_panel = PanelContainer.new()
-	_chance_panel.offset_left = 340.0
-	_chance_panel.offset_top = 270.0
-	_chance_panel.offset_right = 940.0
-	_chance_panel.offset_bottom = 410.0
+	_set_center_anchor(_chance_panel, -300.0, -90.0, 300.0, 50.0)
 	_chance_panel.visible = false
 	_chance_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_chance_panel)
@@ -195,10 +217,7 @@ func _build_phase3_ui() -> void:
 
 	# 出狱判定浮层：左侧固定判定骰，右侧角色掷骰，结果文字给出比较结论。
 	_jail_panel = PanelContainer.new()
-	_jail_panel.offset_left = 430.0
-	_jail_panel.offset_top = 216.0
-	_jail_panel.offset_right = 850.0
-	_jail_panel.offset_bottom = 476.0
+	_set_center_anchor(_jail_panel, -210.0, -144.0, 210.0, 116.0)
 	_jail_panel.visible = false
 	_jail_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_jail_panel)
@@ -271,6 +290,44 @@ func _build_phase3_ui() -> void:
 	_jail_result_label.add_theme_color_override("font_color", COLOR_BODY)
 	_jail_result_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	jail_vbox.add_child(_jail_result_label)
+
+# -----------------------------------------------------------------------------
+# Web 自适应定位口径
+# 凡是「屏幕中央」或「贴屏幕边缘」的控件，必须用锚点相对视口定位；
+# 禁止再写死 1280x720 下的绝对坐标，否则 canvas_items + expand 一变视口就偏移。
+# -----------------------------------------------------------------------------
+
+func _set_center_anchor(
+	control: Control, left: float, top: float, right: float, bottom: float
+) -> void:
+	control.anchor_left = 0.5
+	control.anchor_top = 0.5
+	control.anchor_right = 0.5
+	control.anchor_bottom = 0.5
+	control.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	control.grow_vertical = Control.GROW_DIRECTION_BOTH
+	control.offset_left = left
+	control.offset_top = top
+	control.offset_right = right
+	control.offset_bottom = bottom
+
+func _on_viewport_size_changed() -> void:
+	call_deferred("_refresh_dice_base_position")
+
+## 锚点基准点 = anchor比例 × 视口尺寸 + offset；不能用 position 反推，
+## 因为骰子滚动 Tween 正在改写 position，会把抖动值误当成基准。
+func _refresh_dice_base_position() -> void:
+	var face: TextureRect = $Root/DiceFace
+	if face == null:
+		return
+	var viewport_size: Vector2 = get_viewport().size
+	var anchor_origin: Vector2 = Vector2(
+		face.anchor_left * viewport_size.x,
+		face.anchor_top * viewport_size.y
+	)
+	_dice_base_pos = anchor_origin + Vector2(face.offset_left, face.offset_top)
+	if _dice_tween == null or not _dice_tween.is_running():
+		face.position = _dice_base_pos
 
 func _new_dice_atlas() -> AtlasTexture:
 	var atlas: AtlasTexture = AtlasTexture.new()
@@ -392,6 +449,23 @@ func _on_restart_pressed() -> void:
 	get_tree().reload_current_scene()
 
 # -----------------------------------------------------------------------------
+# 倍速切换：默认 1×，点击右上角按钮在 1× / 2× 之间来回切换。
+# -----------------------------------------------------------------------------
+
+func _on_speed_button_pressed() -> void:
+	_apply_speed(SPEED_NORMAL if _speed == SPEED_FAST else SPEED_FAST)
+	_refresh_speed_button()
+
+func _apply_speed(value: float) -> void:
+	_speed = value
+	Engine.time_scale = value
+
+func _refresh_speed_button() -> void:
+	if speed_button == null:
+		return
+	speed_button.text = "倍速 2×" if _speed == SPEED_FAST else "倍速 1×"
+
+# -----------------------------------------------------------------------------
 # Phase 3 事件响应
 # -----------------------------------------------------------------------------
 
@@ -400,7 +474,7 @@ func _on_hand_cards_updated(player_id: int, card_ids: Array[String]) -> void:
 		return
 	_rebuild_hand_buttons(card_ids)
 
-## 用暗黑塔罗卡面替换文字按钮；pivot 设在底边中心，附 0.14s 悬停上浮与微倾。
+## 用道具卡卡面替换文字按钮；pivot 设在底边中心，附 0.14s 悬停上浮与微倾。
 func _rebuild_hand_buttons(card_ids: Array[String]) -> void:
 	_hand_cards = card_ids.duplicate()
 	for child: Node in _hand_box.get_children():
@@ -443,29 +517,8 @@ func _texture_for_card(card_id: String) -> Texture2D:
 			return TEX_CARD_ROADBLOCK
 		"rent_shield":
 			return TEX_CARD_SHIELD
-		"wheel_of_fortune", "devil_pact", "hanged_man":
-			return _make_tarot_texture(card_id)
 		_:
 			return null
-
-## 暗黑塔罗暂无独立卡面资产：用程序化深色渐变卡面 + 卡名标签保证可用性。
-func _make_tarot_texture(card_id: String) -> Texture2D:
-	var tint: Color = Color("#5B3A86")
-	match card_id:
-		"wheel_of_fortune":
-			tint = Color("#6A4F9E")
-		"devil_pact":
-			tint = Color("#8E2F42")
-		"hanged_man":
-			tint = Color("#2F6F7E")
-	var image := Image.create(120, 160, false, Image.FORMAT_RGBA8)
-	for y: int in range(160):
-		var k: float = float(y) / 159.0
-		var row: Color = tint.darkened(0.35 + 0.2 * k)
-		for x: int in range(120):
-			image.set_pixel(x, y, row)
-	image.fill_rect(Rect2i(6, 6, 108, 148), tint)
-	return ImageTexture.create_from_image(image)
 
 func _animate_card(card: Control, hover: bool) -> void:
 	var target: Vector2 = Vector2(float(card.get_meta("base_x", 0.0)), -16.0 if hover else 0.0)

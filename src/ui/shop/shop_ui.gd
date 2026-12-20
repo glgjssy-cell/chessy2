@@ -87,6 +87,12 @@ func _build_slot_views() -> void:
 		buy_button.pressed.connect(_on_slot_clicked.bind(i))
 		root.add_child(buy_button)
 
+		# 购买按钮文字：TextureButton 无 text 属性，叠一个居中 Label 子节点。
+		# mouse_filter=IGNORE 由 _make_label 保证，不阻挡按钮点击。
+		var buy_label: Label = _make_label(Vector2.ZERO, Vector2(156.0, 48.0), 20, COLOR_GOLD)
+		buy_label.text = "购买"
+		buy_button.add_child(buy_label)
+
 		slots_container.add_child(root)
 		_slot_views.append({
 			"root": root,

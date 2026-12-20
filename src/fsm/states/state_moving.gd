@@ -1,13 +1,12 @@
 class_name StateMoving
 extends TurnState
-## 掷骰 + 逐格跳步 + 途经挑战管道。
-## 关键是「逐格」而非一次性整段动画：只有在每一格落稳后才有机会询问路过挑战，
+## 掷骰 + 逐格跳步 + 同格挑战管道。
+## 关键是「逐格」而非一次性整段动画：每一格落稳后都检查本回合是否与对手位于同一格
+## （含途经格与最终停留格），只要同格就有机会询问挑战；
 ## 一旦发起挑战即作废剩余步数；挑战若导致入狱/离格，则熔断后续目标与原格落点结算。
 ## 原有路障截停、途经起点发薪、遥控骰子定点逻辑全部保留。
 
 const PRISON_TOLL_BY_QINGNING: int = 300
-
-@export var allow_challenge_on_final_step: bool = false  # 默认仅「途经（剩余步数 > 0）」触发路过挑战
 
 var _mover_id: int = -1
 var _step_done: bool = false
@@ -54,7 +53,7 @@ func exit() -> void:
 		_move_connected = false
 
 func _walk_step_by_step(p: PlayerState, total_steps: int) -> void:
-	for step_idx: int in range(total_steps):
+	for _step_idx: int in range(total_steps):
 		if not ChallengeTargetFilter.is_actor_able_to_battle(p):
 			return
 		var cfg: TileConfig = fsm.board_data.get(p.current_tile_id) as TileConfig
@@ -74,7 +73,6 @@ func _walk_step_by_step(p: PlayerState, total_steps: int) -> void:
 		if not _step_done or fsm.current_state != self:
 			return
 		p.current_tile_id = next_tile_id
-		var is_passing: bool = step_idx < total_steps - 1
 
 		# 青柠踏入监狱格：若人类玩家仍在狱中，直接夺取其 ¥300。
 		await _apply_prison_toll_if_any(p, next_tile_id)
@@ -104,16 +102,16 @@ func _walk_step_by_step(p: PlayerState, total_steps: int) -> void:
 				return
 			return
 
-		# 路过挑战管道：无频次锁；同格多人依次询问；发起任意一场即截停。
-		if is_passing or allow_challenge_on_final_step:
-			if fsm.challenge_manager != null:
-				var site: ChallengeTileSite = fsm.challenge_manager.make_site(next_tile_id)
-				var did_challenge: bool = await fsm.challenge_manager.process_tile_encounters(p, site)
-				if fsm.current_state != self:
-					return
-				if did_challenge:
-					_challenge_tile_id = next_tile_id
-					return
+		# 同格挑战管道：途经格与最终停留格一视同仁，只要本回合落稳时与对手同格便检查。
+		# 无频次锁；同格多人依次询问；发起任意一场即截停。
+		if fsm.challenge_manager != null:
+			var site: ChallengeTileSite = fsm.challenge_manager.make_site(next_tile_id)
+			var did_challenge: bool = await fsm.challenge_manager.process_tile_encounters(p, site)
+			if fsm.current_state != self:
+				return
+			if did_challenge:
+				_challenge_tile_id = next_tile_id
+				return
 
 ## 青柠路过监狱且人类玩家仍在狱中：夺取玩家 ¥300，原告破产则进入终局。
 func _apply_prison_toll_if_any(mover: PlayerState, tile_id: int) -> void:

@@ -334,3 +334,22 @@ func advance_to_next_player() -> void:
 - `TileNode` 的 `ClickButton` 平时 `MOUSE_FILTER_IGNORE`，只在选格模式切换为 `STOP`；新增可点击格子时必须同步处理高亮与过滤状态。
 - 测试脚本若要引用含 `EventBus` 的类（CardSystem / ChanceSystem / EconomySystem / AIController / DialogueManager），仍须 `load()` 延迟加载，参见 `tests/phase3_smoke_test.gd`。
 
+---
+
+## 7. Web 自适应 UI 定位口径（防回归，2026-12-20）
+
+> 问题复盘：网页导出使用 `canvas_items + expand`，浏览器窗口宽高比变化会改变**逻辑视口尺寸**。此前骰子、购地/结算弹窗、商店弹窗等仍写死 1280×720 下的绝对坐标，导致在网页模式下偏离屏幕中心。棋盘已通过 `BoardView._center_board_on_viewport()` 跟随视口中心，UI 必须采用同一口径。
+
+### 7.1 强制规则
+
+1. **屏幕居中控件**：锚点必须全为 `0.5`，`offset_*` 相对视口中心写死，禁止写死 1280×720 下的 `offset_left/top`。
+   - 已落地：`hud_panel.tscn` 的 `DiceGlow` / `DiceFace` / `DiceLabel` / `RollHintLabel` / `PropertyPanel` / `MatchEndPanel`；`hud_panel.gd` 代码构建的 `_dice_panel` / `_chance_panel` / `_jail_panel`（统一走 `_set_center_anchor()`）；`shop_ui.tscn` 的 `Modal`；`challenge_overlay.tscn` 的 `PassPromptPanel` / `AttackerCutIn` / `DefenderCutIn`。
+2. **贴边控件**：按目标边设置锚点，offset 相对该边计算，不得依赖设计分辨率的另一维。
+   - 左上：`PlayerBarP1` / `TurnLabel` / 状态徽章；右上：`PlayerBarP2` / `HudOpponentCard`；左下：手牌提示与手牌栏；底边宽：`DialogueOverlay._modal_root`。
+3. **动画基准点**：骰子滚动动画的 `_dice_base_pos` 必须由 `anchor × viewport_size + offset` 求出，并在 `viewport.size_changed` 时刷新；不能缓存 `position`，否则窗口变化后骰子会跳回旧坐标。
+4. **回归检查**：新增或移动任何“居中/贴边”控件时，必须同步更新 `tests/ui_center_layout_test.gd`；该脚本静态检查锚点与旧绝对坐标，缺失即视为未完成。
+
+### 7.2 一句话口径
+
+> **Web 模式下没有“1280×720 的固定屏幕坐标”，只有“相对视口的锚点 + offset”；凡是要居中或贴边的 UI，一律用锚点。**
+

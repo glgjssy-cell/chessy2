@@ -18,7 +18,7 @@ func ask_initiate_challenge(_mover: PlayerState, _target: PlayerState, _tile: Ob
 	await get_tree().create_timer(0.2).timeout
 	return false
 
-## 3 秒战术窗口：返回 CheatActionData.ACTION_* 之一。
+## 战术决策：返回 CheatActionData.ACTION_* 之一。
 func ask_tactical_action(
 	_ctx: ChallengeContext,
 	_actor: PlayerState,
@@ -28,8 +28,13 @@ func ask_tactical_action(
 ) -> StringName:
 	return CheatActionData.ACTION_NONE
 
-## 等待带 request_id 的信号回执；超时返回 fallback，杜绝 await 永久挂起。
-func await_decision(sig: Signal, request_id: int, fallback: Variant, seconds: float) -> Variant:
+## AI 被人类挑战时是否接受应战（默认接受；子类可覆盖）。
+func ask_accept_defend(_mover: PlayerState, _defender: PlayerState, _tile: Object) -> bool:
+	return true
+
+## 等待带 request_id 的信号回执。单机游戏无倒计时：玩家未做选择前一直等待，
+## 不设任何超时自动推进。signal 参数保留 seconds 仅为调用签名兼容，不再使用。
+func await_decision(sig: Signal, request_id: int, fallback: Variant, _seconds: float = 0.0) -> Variant:
 	# 用字典承载可变状态：GDScript lambda 对普通局部量是值捕获，对字典/数组是引用捕获。
 	var state: Dictionary = {"received": false, "value": fallback}
 	var receiver := func(id: int, value: Variant) -> void:
@@ -37,10 +42,7 @@ func await_decision(sig: Signal, request_id: int, fallback: Variant, seconds: fl
 			state["value"] = value
 			state["received"] = true
 	sig.connect(receiver)
-	var timeout_state: Dictionary = {"expired": false}
-	var timer := get_tree().create_timer(maxf(0.05, seconds))
-	timer.timeout.connect(func() -> void: timeout_state["expired"] = true)
-	while not bool(state["received"]) and not bool(timeout_state["expired"]):
+	while not bool(state["received"]):
 		await get_tree().process_frame
 	if sig.is_connected(receiver):
 		sig.disconnect(receiver)

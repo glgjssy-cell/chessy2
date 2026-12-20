@@ -4,6 +4,7 @@ extends Node
 ## 只通过 ChallengeBoardAdapter / EconomySystem 访问既有数据，绝不切换主场景。
 
 const ARENA_SCENE: PackedScene = preload("res://scenes/ui/dice_clash_arena.tscn")
+const DECLINE_TRIBUTE: int = 300
 
 signal encounter_started(mover_id: int, target_id: int, tile_id: int)
 signal encounter_finished(result: ChallengeResult)
@@ -47,7 +48,9 @@ func controller_for(actor: PlayerState) -> ParticipantController:
 	return ai_controller if actor.is_ai else human_controller
 
 ## 逐格遭遇处理：同格多人依次询问；每次结算后做在场 / 入狱熔断二次校验。
-## 返回 mover 是否在该格实际发起过至少 1 次挑战。
+## 玩家路过青柠：由玩家决定是否发起挑战；
+## 青柠路过玩家：青柠决定是否发起，发起后由玩家在「接受挑战 / 上贡认输」间选择。
+## 返回 mover 是否在该格实际发生过至少 1 次挑战（含上贡认输，均截停移动）。
 func process_tile_encounters(mover: PlayerState, tile: ChallengeTileSite) -> bool:
 	var candidates: Array = ChallengeTargetFilter.get_eligible_targets(board, tile, mover)
 	if candidates.is_empty():
@@ -65,22 +68,41 @@ func process_tile_encounters(mover: PlayerState, tile: ChallengeTileSite) -> boo
 		if (not ChallengeTargetFilter.is_actor_able_to_battle(target)) or ChallengeTargetFilter.has_challenge_immunity(target):
 			continue
 
-		var controller: ParticipantController = controller_for(mover)
-		controller.candidate_index = candidate_idx + 1
-		controller.candidate_total = candidates.size()
-		var wants_challenge: bool = await controller.ask_initiate_challenge(mover, target, tile)
+		var mover_controls: ParticipantController = controller_for(mover)
+		mover_controls.candidate_index = candidate_idx + 1
+		mover_controls.candidate_total = candidates.size()
+		var wants_challenge: bool = await mover_controls.ask_initiate_challenge(mover, target, tile)
 		if not wants_challenge:
 			continue  # 放行该角色，继续问同格下一名
 
 		challenged_any = true
 		var ctx := ChallengeContext.new(mover, target, tile, _compute_base_stake(tile, target))
-		var result: ChallengeResult = await run_encounter(ctx)
-		await apply_result_to_board(ctx, result)
+
+		# 青柠(AI) 路过人类玩家：发起后交由玩家选择「接受挑战 / 上贡认输」。
+		if mover.is_ai and not target.is_ai:
+			var accepts: bool = await human_controller.ask_accept_defend(mover, target, tile)
+			if not accepts:
+				await apply_result_to_board(ctx, _build_decline_result(mover, target))
+			else:
+				var defend_result: ChallengeResult = await run_encounter(ctx)
+				await apply_result_to_board(ctx, defend_result)
+		else:
+			var result: ChallengeResult = await run_encounter(ctx)
+			await apply_result_to_board(ctx, result)
 
 		# 熔断 3：本场挑战导致入狱 / 击退离格，立刻中断同格剩余目标
 		if mover.current_tile_id != tile.tile_id or not ChallengeTargetFilter.is_actor_able_to_battle(mover):
 			break
 	return challenged_any
+
+## 玩家拒绝应战而选择上贡认输：上贡给青柠 ¥300，不掷骰、不入狱。
+func _build_decline_result(attacker: PlayerState, defender: PlayerState) -> ChallengeResult:
+	var res := ChallengeResult.new()
+	res.tier = ChallengeResult.OutcomeTier.FORFEIT
+	res.winner = attacker
+	res.loser = defender
+	res.cash_transfer = mini(DECLINE_TRIBUTE, maxi(defender.cash, 0))
+	return res
 
 func _compute_base_stake(tile: ChallengeTileSite, defender: PlayerState) -> int:
 	var lap_proxy: int = int(tile.tile_id / 8) if tile != null else 0
@@ -159,6 +181,9 @@ func _play_result_feedback(ctx: ChallengeContext, result: ChallengeResult) -> vo
 		var culprit: PlayerState = ctx.attacker if result.send_attacker_to_jail else ctx.defender
 		if culprit != null and culprit.is_ai:
 			EventBus.portrait_state_requested.emit("panic")
+		elif culprit != null:
+			# 玩家反噬入狱：青柠假意鼓掌祝贺。
+			EventBus.portrait_state_requested.emit("mock_clap")
 		if culprit != null:
 			EventBus.pawn_emotion_requested.emit(culprit.player_id, "shock")
 		return

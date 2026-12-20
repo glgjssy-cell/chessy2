@@ -4,14 +4,8 @@ extends Resource
 
 const ACTION_NONE: StringName = &"none"
 const ACTION_REROLL: StringName = &"black_gold_reroll"
-const ACTION_TAROT: StringName = &"dark_tarot"
 const ACTION_PRESS: StringName = &"double_press"
 const ACTION_FORFEIT: StringName = &"forfeit"
-
-const TAROT_WHEEL: String = "wheel_of_fortune"
-const TAROT_DEVIL: String = "devil_pact"
-const TAROT_HANGED: String = "hanged_man"
-const TAROT_IDS: Array[String] = [TAROT_WHEEL, TAROT_DEVIL, TAROT_HANGED]
 
 @export var action_type: StringName = ACTION_NONE
 @export var display_name: String = ""
@@ -37,9 +31,3 @@ static func make(
 ## UI 传输格式："action_id|按钮文本"，便于信号只传 Array[String]。
 func to_signal_entry() -> String:
 	return String(action_type) + "|" + display_name
-
-static func find_tarot_in_hand(player: PlayerState) -> String:
-	for card_id: String in TAROT_IDS:
-		if player.hand_cards.has(card_id):
-			return card_id
-	return ""

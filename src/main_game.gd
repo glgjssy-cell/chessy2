@@ -57,7 +57,6 @@ func _ready() -> void:
 		"res://resources/shop/shop_remote_dice.tres",
 		"res://resources/shop/shop_roadblock.tres",
 		"res://resources/shop/shop_rent_shield.tres",
-		"res://resources/shop/shop_wheel_of_fortune.tres",
 	]:
 		var card_data: ShopCardData = load(path) as ShopCardData
 		if card_data != null:
@@ -83,13 +82,11 @@ func _ready() -> void:
 
 	# 6. Phase 3：初始发牌 + 兴奋值重置（Autoload 跨场景重载必须手动清）
 	var human: PlayerState = players[0]
-	# 手牌上限保持 4：P1 携带遥控骰子 + 三张暗黑塔罗；P2 携带路障 + 恶魔契约。
-	# 免租护盾与路障仍可通过命运格获得，Phase 3 既有流程完全不变。
-	for card_id: String in [
-		"remote_dice", "wheel_of_fortune", "devil_pact", "hanged_man"
-	]:
+	# 三张道具卡：P1 起手全持（遥控骰子 / 路障 / 免租护盾），P2 持路障。
+	# 道具卡仍可通过命运格与商店获得，Phase 3 既有流程完全不变。
+	for card_id: String in ["remote_dice", "roadblock", "rent_shield"]:
 		CardSystem.grant_card(human, card_id)
-	for card_id: String in ["roadblock", "devil_pact"]:
+	for card_id: String in ["roadblock"]:
 		CardSystem.grant_card(rival, card_id)
 	DialogueManager.rival_excitement = 0
 

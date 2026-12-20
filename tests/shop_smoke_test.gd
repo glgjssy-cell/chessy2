@@ -36,7 +36,6 @@ func _initialize() -> void:
 		"res://resources/shop/shop_remote_dice.tres",
 		"res://resources/shop/shop_roadblock.tres",
 		"res://resources/shop/shop_rent_shield.tres",
-		"res://resources/shop/shop_wheel_of_fortune.tres",
 	]:
 		pool.append(load(path))
 	# 直接向服务的 typed array 追加，避免 Object.set() 对 typed array 的赋值转换问题。

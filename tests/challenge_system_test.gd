@@ -1,5 +1,5 @@
 extends SceneTree
-## 路过挑战与扩展掷骰博弈验收脚本：覆盖规范 8.2 的 7 项自检用例。
+## 路过挑战与扩展掷骰博弈验收脚本：覆盖规范 8.2 的自检用例。
 ## 运行：godot --headless --path <project> --script res://tests/challenge_system_test.gd
 
 var _main: Node
@@ -12,9 +12,11 @@ var _dialogue_overlay: Node
 
 var _auto_answer_prompts: bool = true
 var _auto_answer_tactical: bool = true
+var _auto_fight: bool = true
 var _prompt_choice: bool = false
 var _prompt_answers: Array[bool] = []
 var _tactical_choice: String = ""
+var _last_prompt_id: int = -1
 var _prompt_count: int = 0
 var _tactical_count: int = 0
 var _challenge_done_count: int = 0
@@ -47,7 +49,19 @@ func _process(_delta: float) -> bool:
 	if property_panel != null and property_panel.visible:
 		var confirm: Button = _hud.get_node("Root/PropertyPanel/ConfirmButton") as Button
 		confirm.pressed.emit()
+	# 赌桌认输窗口：改为主动点击「开始战斗」，模拟玩家选择
+	_auto_answer_surrender()
 	return false
+
+func _auto_answer_surrender() -> void:
+	if not _auto_fight:
+		return
+	var arena: Node = _main.find_child("DiceClashArena", true, false)
+	if arena == null:
+		return
+	var fight_btn: Button = arena.find_child("FightButton", true, false) as Button
+	if fight_btn != null and fight_btn.visible:
+		fight_btn.pressed.emit()
 
 func _auto_clear_dialogue() -> void:
 	var choice: Button = _dialogue_overlay.find_child("ChoiceButton0", true, false) as Button
@@ -60,6 +74,7 @@ func _auto_clear_dialogue() -> void:
 
 func _on_prompt_requested(request_id: int, _prompt: Dictionary, _timeout: float) -> void:
 	_prompt_count += 1
+	_last_prompt_id = request_id
 	await process_frame
 	if not _auto_answer_prompts:
 		return
@@ -100,9 +115,13 @@ func _run_tests() -> void:
 	if _failed: return
 	await _test_case6_immunity_filtered()
 	if _failed: return
-	await _test_case7_timeouts()
+	await _test_case7_no_auto_advance()
 	if _failed: return
-	print("[PASS] 挑战系统 7 项自检用例全部通过")
+	await _test_case8_defend_accept_and_tribute()
+	if _failed: return
+	await _test_case9_final_tile_same_cell()
+	if _failed: return
+	print("[PASS] 挑战系统 9 项自检用例全部通过")
 	quit(0)
 
 func _test_data_layer() -> void:
@@ -301,36 +320,110 @@ func _test_case6_immunity_filtered() -> void:
 		return
 	print("[PASS] 用例6：护盾豁免者在收集阶段被直接剔除，无弹窗")
 
-func _test_case7_timeouts() -> void:
+func _test_case7_no_auto_advance() -> void:
+	# 路过询问：玩家不回执时流程必须原地等待，不得超时自动推进。
 	_reset_board()
 	var p1: PlayerState = _fsm.players[0]
 	_fsm.players[1].current_tile_id = 2
 	_auto_answer_prompts = false
-	var started: int = Time.get_ticks_msec()
-	await _drive_move(p1, 5)
-	var elapsed: float = float(Time.get_ticks_msec() - started) / 1000.0
-	if p1.current_tile_id != 5 or elapsed > 8.0:
-		printerr("[FAIL] 用例7：路过询问超时未自动放行，耗时=", elapsed)
+	_auto_fight = true
+	p1.forced_dice_value = 5
+	_fsm.transition_to(&"StateMoving")
+	await _wait_until(func() -> bool: return _prompt_count >= 1, 3.0)
+	# 等待超过旧的 5 秒超时阈值，状态机仍应停在 StateMoving
+	await _wait_seconds(6.0)
+	if String(_fsm.current_state.name) != "StateMoving" or p1.current_tile_id != 2:
+		printerr("[FAIL] 用例7：玩家未选择时流程被自动推进，state=",
+			_fsm.current_state.name, " tile=", p1.current_tile_id)
 		_failed = true
 		quit(1)
 		return
+	# 玩家回执「放行」后，流程须继续走完剩余步数
+	_bus.challenge_prompt_resolved.emit(_last_prompt_id, false)
+	await _wait_until(func() -> bool: return String(_fsm.current_state.name) != "StateMoving", 8.0)
+	if p1.current_tile_id != 5:
+		printerr("[FAIL] 用例7：玩家放行后未继续移动，tile=", p1.current_tile_id)
+		_failed = true
+		quit(1)
+		return
+	print("[PASS] 用例7：玩家不选择时无限等待，选择后才推进")
 
-	# 真实赌桌：战术窗口 3 秒不点击也必须自动结算。
+func _test_case8_defend_accept_and_tribute() -> void:
+	# 青柠(AI) 路过人类玩家：由玩家决定接受挑战 / 上贡认输。
+	# 8a：接受挑战 → 进入战斗（tactical 流程正常结算）。
 	_reset_board()
-	_fsm.players[1].current_tile_id = 2
+	var p1: PlayerState = _fsm.players[0]
+	var p2: PlayerState = _fsm.players[1]
+	# 青柠为移动方：把 active index 切到青柠，让它途经玩家所在格。
+	p1.current_tile_id = 2
+	p2.current_tile_id = 0
+	_fsm.active_player_index = 1
 	_auto_answer_prompts = true
-	_auto_answer_tactical = false
-	_prompt_choice = true
-	_manager.result_factory = Callable()
-	started = Time.get_ticks_msec()
-	await _drive_move(p1, 4)
-	elapsed = float(Time.get_ticks_msec() - started) / 1000.0
-	if _challenge_done_count != 1 or elapsed > 14.0:
-		printerr("[FAIL] 用例7：战术窗口超时未自动结算，耗时=", elapsed)
+	_prompt_choice = true  # 被挑战方选择「接受挑战」
+	_auto_answer_tactical = true
+	_auto_fight = true
+	_manager.result_factory = func(ctx: ChallengeContext) -> ChallengeResult:
+		var result := ChallengeResult.new()
+		result.tier = ChallengeResult.OutcomeTier.DRAW
+		return result
+	p2.forced_dice_value = 3  # 途经 #1、#2，在 #2 遇到玩家
+	_fsm.transition_to(&"StateMoving")
+	await _wait_until(func() -> bool: return String(_fsm.current_state.name) != "StateMoving", 8.0)
+	if _prompt_count != 1 or _challenge_done_count != 1:
+		printerr("[FAIL] 用例8a：青柠发起被挑战询问/接受后未进入战斗，prompt=",
+			_prompt_count, " done=", _challenge_done_count)
 		_failed = true
 		quit(1)
 		return
-	print("[PASS] 用例7：询问 5s / 战术 3s 超时保底无卡死")
+	# 8b：上贡认输 → 不进战斗，仅结算现金转移。
+	_reset_board()
+	p1 = _fsm.players[0]
+	p2 = _fsm.players[1]
+	p1.current_tile_id = 2
+	p2.current_tile_id = 0
+	_fsm.active_player_index = 1
+	_auto_answer_prompts = true
+	_prompt_choice = false  # 被挑战方选择「上贡认输」
+	_auto_fight = false
+	var cash_before: int = p1.cash
+	p2.forced_dice_value = 3
+	_fsm.transition_to(&"StateMoving")
+	await _wait_until(func() -> bool: return String(_fsm.current_state.name) != "StateMoving", 8.0)
+	if _prompt_count != 1:
+		printerr("[FAIL] 用例8b：青柠路过玩家未弹出被挑战询问，prompt=", _prompt_count)
+		_failed = true
+		quit(1)
+		return
+	# 上贡认输走统一结算（仍会 emit challenge_finished），但不应进入赌桌战术窗口
+	if _tactical_count != 0 or p1.cash >= cash_before:
+		printerr("[FAIL] 用例8b：上贡认输不应进入战斗，且玩家现金应减少，tactical=",
+			_tactical_count, " cash=", p1.cash)
+		_failed = true
+		quit(1)
+		return
+	print("[PASS] 用例8：青柠路过玩家可接受的挑战/上贡认输分支正常")
+
+func _test_case9_final_tile_same_cell() -> void:
+	# 新口径：回合内与对手同格即触发挑战，含「最终停留格」（不再仅限途经格）。
+	_reset_board()
+	var p1: PlayerState = _fsm.players[0]
+	var p2: PlayerState = _fsm.players[1]
+	# p1 走 3 步正好停在 p2 所在的 #3；#1/#2 为空，途中不应询问。
+	p2.current_tile_id = 3
+	_auto_answer_prompts = true
+	_prompt_choice = true
+	_manager.result_factory = func(_ctx: ChallengeContext) -> ChallengeResult:
+		var result := ChallengeResult.new()
+		result.tier = ChallengeResult.OutcomeTier.DRAW
+		return result
+	await _drive_move(p1, 3)
+	if _prompt_count != 1 or _challenge_done_count != 1 or p1.current_tile_id != 3:
+		printerr("[FAIL] 用例9：最终停留格与对手同格未触发挑战，prompt=", _prompt_count,
+			" done=", _challenge_done_count, " tile=", p1.current_tile_id)
+		_failed = true
+		quit(1)
+		return
+	print("[PASS] 用例9：最终停留格与对手同格触发挑战并截停")
 
 # -----------------------------------------------------------------------------
 # 工具
@@ -362,8 +455,10 @@ func _reset_board() -> void:
 	_prompt_answers.clear()
 	_auto_answer_prompts = true
 	_auto_answer_tactical = true
+	_auto_fight = true
 	_prompt_choice = false
 	_tactical_choice = ""
+	_last_prompt_id = -1
 
 func _add_third_player() -> void:
 	if _fsm.players.size() >= 3:

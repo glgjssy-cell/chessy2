@@ -1,7 +1,8 @@
 class_name DiceClashArena
 extends Control
-## 掷骰博弈子游戏：双方各掷 1 颗标准 1~6 骰，点数高者胜。
+## 掷骰博弈子游戏：双方各掷 1 颗标准 1~6 骰，点数高者胜；点数相同则开启新一轮掷骰，没有平局。
 ## 本轮临时规则：败方上贡 ¥500 并入狱；掷骰前仅人类玩家可主动认输上贡 ¥300。
+## 掷骰后不做战术停顿、直接结算；结算演出停留在待机循环，玩家点击「离开战斗」才返回。
 ## 只在浮层内实例化；不触碰主棋盘节点，不调用 change_scene_to_*。
 
 const DICE_SHEET: Texture2D = preload("res://assets/sprites/ui/icon_dice_faces.png")
@@ -9,7 +10,6 @@ const PANEL_TEX: Texture2D = preload("res://assets/sprites/ui/ui_panel_parchment
 const STANDARD_DIE_SIDES: int = 6
 const LOSS_TRANSFER: int = 500
 const SURRENDER_TRIBUTE: int = 300
-const SURRENDER_WINDOW: float = 3.0
 
 signal arena_finished(result: ChallengeResult)
 
@@ -21,27 +21,30 @@ var _fallback_die: CustomDieResource
 var _human: ParticipantController
 var _ai: ParticipantController
 var _dice_atlases: Array[AtlasTexture] = []
-var _tactical_tween: Tween
-var _choice_callbacks: Array[Callable] = []
-var _active_tactical_id: int = -1
 var _surrender_requested: bool = false
+var _fight_confirmed: bool = false
+var _surrender_callback: Callable
+var _fight_callback: Callable
+## 像素舞台席位：固定左席=人类玩家，右席=AI 对手（导演自动兼容左右双向镜像）。
+var _left_player: PlayerState
+var _right_player: PlayerState
 
 @onready var _table: PanelContainer = $Root/ContractTablePanel
 @onready var _header: Label = $Root/ContractTablePanel/ContentVBox/HeaderStakesBar
-@onready var _attacker_name: Label = $Root/ContractTablePanel/ContentVBox/PortraitsStage/AttackerPortrait/AttackerName
-@onready var _defender_name: Label = $Root/ContractTablePanel/ContentVBox/PortraitsStage/DefenderPortrait/DefenderName
+@onready var _stage: DiceBattleStageDirector = $Root/ContractTablePanel/ContentVBox/CombatStage/StageDirector
+@onready var _attacker_name: Label = $Root/ContractTablePanel/ContentVBox/CombatStage/AttackerName
+@onready var _defender_name: Label = $Root/ContractTablePanel/ContentVBox/CombatStage/DefenderName
 @onready var _die_a0: TextureRect = $Root/ContractTablePanel/ContentVBox/DiceTrayZone/AttackerDiceBox/DieA0
 @onready var _die_a1: TextureRect = $Root/ContractTablePanel/ContentVBox/DiceTrayZone/AttackerDiceBox/DieA1
 @onready var _die_d0: TextureRect = $Root/ContractTablePanel/ContentVBox/DiceTrayZone/DefenderDiceBox/DieD0
 @onready var _die_d1: TextureRect = $Root/ContractTablePanel/ContentVBox/DiceTrayZone/DefenderDiceBox/DieD1
 @onready var _atk_total: Label = $Root/ContractTablePanel/ContentVBox/DiceTrayZone/AttackerDiceBox/AttackerTotal
 @onready var _def_total: Label = $Root/ContractTablePanel/ContentVBox/DiceTrayZone/DefenderDiceBox/DefenderTotal
-@onready var _timer_bar: ProgressBar = $Root/ContractTablePanel/ContentVBox/TacticalWindowBar/TimerBar
-@onready var _tactical_prompt: Label = $Root/ContractTablePanel/ContentVBox/TacticalWindowBar/TacticalPrompt
-@onready var _choice_box: HBoxContainer = $Root/ContractTablePanel/ContentVBox/TacticalWindowBar/ChoiceButtons
 @onready var _outcome: Label = $Root/ContractTablePanel/ContentVBox/OutcomeBanner
 @onready var _surrender_hint: Label = $Root/ContractTablePanel/ContentVBox/SurrenderRow/SurrenderHint
 @onready var _surrender_button: Button = $Root/ContractTablePanel/ContentVBox/SurrenderRow/SurrenderButton
+@onready var _fight_button: Button = $Root/ContractTablePanel/ContentVBox/SurrenderRow/FightButton
+@onready var _exit_button: Button = $Root/ContractTablePanel/ContentVBox/ResultExitButton
 
 func _ready() -> void:
 	rng.randomize()
@@ -69,11 +72,6 @@ func _ready() -> void:
 		atlas.filter_clip = true
 		rect.texture = atlas
 		_dice_atlases.append(atlas)
-	EventBus.challenge_tactical_requested.connect(_on_tactical_requested)
-
-func _exit_tree() -> void:
-	if EventBus.challenge_tactical_requested.is_connected(_on_tactical_requested):
-		EventBus.challenge_tactical_requested.disconnect(_on_tactical_requested)
 
 func run_minigame(
 	p_ctx: ChallengeContext,
@@ -85,7 +83,7 @@ func run_minigame(
 	_ai = p_ai
 	_setup_stage_ui()
 
-	# PHASE_SURRENDER：掷骰前唯一的人类认输窗口（3 秒，超时自动开打）。
+	# PHASE_SURRENDER：掷骰前由玩家主动选择认输或开打（无倒计时，等待选择）。
 	if await _run_surrender_window():
 		if ctx == null:
 			return ChallengeResult.new()
@@ -93,6 +91,7 @@ func run_minigame(
 		var rival: PlayerState = ctx.defender if human == ctx.attacker else ctx.attacker
 		var surrender_result: ChallengeResult = _build_surrender_result(rival, human)
 		await _play_outcome_feedback(surrender_result)
+		await _wait_for_exit_click()
 		arena_finished.emit(surrender_result)
 		return surrender_result
 
@@ -101,20 +100,29 @@ func run_minigame(
 	if ctx == null:
 		return ChallengeResult.new()
 
-	# PHASE_INITIAL_ROLL：本轮双方各掷 1 颗标准 1~6 骰（专属骰词条留待后续修正）。
-	atk_faces = [_roll_standard_face()]
-	def_faces = [_roll_standard_face()]
-	EventBus.challenge_phase_changed.emit(&"PHASE_INITIAL_ROLL", {
-		"atk": _face_values(atk_faces), "def": _face_values(def_faces)
-	})
-	await _play_dice_roll_anim()
+	# 掷骰 → 直接结算；点数相同则开启新一轮掷骰，直到分出胜负（无平局）。
+	var result: ChallengeResult
+	var round_index: int = 0
+	while true:
+		round_index += 1
+		# PHASE_INITIAL_ROLL：每轮双方各掷 1 颗标准 1~6 骰（专属骰词条留待后续修正）。
+		atk_faces = [_roll_standard_face()]
+		def_faces = [_roll_standard_face()]
+		EventBus.challenge_phase_changed.emit(&"PHASE_INITIAL_ROLL", {
+			"atk": _face_values(atk_faces),
+			"def": _face_values(def_faces),
+			"round": round_index,
+		})
+		await _play_dice_roll_anim()
 
-	# PHASE_TACTICAL_WINDOW（3s 限时；认输已前移到掷骰前，这里只做出千决策）
-	await _run_tactical_window()
+		result = _evaluate_final_dice()
+		if result.tier != ChallengeResult.OutcomeTier.DRAW:
+			break
+		await _play_tie_reroll_prompt(round_index)
 
-	# PHASE_RESOLVE + PHASE_OUTRO
-	var result: ChallengeResult = _evaluate_final_dice()
+	# PHASE_RESOLVE + 结算待机：玩家点击「离开战斗」后才把 result 交回给管理器落地。
 	await _play_outcome_feedback(result)
+	await _wait_for_exit_click()
 	arena_finished.emit(result)
 	return result
 
@@ -123,177 +131,90 @@ func run_minigame(
 # -----------------------------------------------------------------------------
 
 func _setup_stage_ui() -> void:
+	# 席位固定：左席人类玩家，右席 AI 对手；青柠主动挑战时仍保持该镜像布局。
+	_left_player = ctx.defender if ctx.attacker.is_ai else ctx.attacker
+	_right_player = ctx.attacker if ctx.attacker.is_ai else ctx.defender
+	if _stage != null:
+		_stage.init_encounter(
+			_combat_char_id(_left_player), _combat_char_id(_right_player)
+		)
+
 	_attacker_name.text = "挑战者 · " + ctx.attacker.display_name
 	_defender_name.text = "防守方 · " + ctx.defender.display_name
 	var property_note: String = "（对方地产 · 底注上浮）" if ctx.is_defender_property else ""
 	_header.text = "标准六面骰 · 败方上贡 ¥" + str(LOSS_TRANSFER) + " 并入狱　" + property_note
 	_outcome.text = ""
-	_tactical_prompt.text = ""
 	_surrender_hint.text = ""
 	_surrender_button.visible = false
-	_timer_bar.value = 100.0
-	_clear_choice_buttons()
+	_fight_button.visible = false
+	_exit_button.visible = false
+	_exit_button.disabled = false
 
-## 掷骰前认输窗口：仅人类玩家可点，AI 不认输；超时自动进入掷骰。
+## 掷骰前选择窗口：仅人类玩家可点，AI 不认输。无倒计时，
+## 玩家在「主动认输」与「开始战斗」之间选择后才继续。
 func _run_surrender_window() -> bool:
 	_surrender_requested = false
-	_surrender_hint.text = "掷骰前认输窗口（" + str(int(SURRENDER_WINDOW)) + " 秒）："
+	_fight_confirmed = false
+	_surrender_hint.text = "掷骰前请选择："
 	_surrender_button.visible = true
-	_timer_bar.value = 100.0
-	var callback := Callable(self, "_on_surrender_pressed")
-	if not _surrender_button.pressed.is_connected(callback):
-		_surrender_button.pressed.connect(callback)
-	var bar_tween: Tween = create_tween()
-	bar_tween.tween_property(_timer_bar, "value", 0.0, SURRENDER_WINDOW)
-	var timer := get_tree().create_timer(SURRENDER_WINDOW)
-	var state: Dictionary = {"expired": false}
-	var on_timeout := func() -> void: state["expired"] = true
-	timer.timeout.connect(on_timeout)
-	while not _surrender_requested and not bool(state["expired"]):
+	_fight_button.visible = true
+	_surrender_callback = Callable(self, "_on_surrender_pressed")
+	_fight_callback = Callable(self, "_on_fight_pressed")
+	if not _surrender_button.pressed.is_connected(_surrender_callback):
+		_surrender_button.pressed.connect(_surrender_callback)
+	if not _fight_button.pressed.is_connected(_fight_callback):
+		_fight_button.pressed.connect(_fight_callback)
+	while not _surrender_requested and not _fight_confirmed:
 		await get_tree().process_frame
-	if bar_tween.is_running():
-		bar_tween.kill()
-	if timer.timeout.is_connected(on_timeout):
-		timer.timeout.disconnect(on_timeout)
-	if _surrender_button.pressed.is_connected(callback):
-		_surrender_button.pressed.disconnect(callback)
+	if _surrender_button.pressed.is_connected(_surrender_callback):
+		_surrender_button.pressed.disconnect(_surrender_callback)
+	if _fight_button.pressed.is_connected(_fight_callback):
+		_fight_button.pressed.disconnect(_fight_callback)
 	_surrender_button.visible = false
+	_fight_button.visible = false
 	_surrender_hint.text = ""
 	return _surrender_requested
 
 func _on_surrender_pressed() -> void:
 	_surrender_requested = true
 
+func _on_fight_pressed() -> void:
+	_fight_confirmed = true
+
 func _play_dice_roll_anim() -> void:
+	if _stage == null:
+		await _animate_dice_tray()
+		return
+	# 角色挥臂到 dice_roll 第 2 帧（骰子离手）时才启动中央骰子翻滚，然后等待收势定格。
+	_stage.perform_simultaneous_roll()
+	await _stage.dice_spawned
+	await _animate_dice_tray()
+	await _wait_stage_roll_finished()
+
+## 平局不结算：提示后清空点数栏，进入下一轮掷骰。
+func _play_tie_reroll_prompt(round_index: int) -> void:
+	_outcome.text = "点数相同 · 第 " + str(round_index + 1) + " 轮重新掷骰！"
+	EventBus.challenge_phase_changed.emit(&"PHASE_TIE_REROLL", {"round": round_index})
+	await get_tree().create_timer(0.8).timeout
+	_outcome.text = ""
+
+## 骰子翻滚耗时可能长于角色出手动画，信号先发后 await 会漏接，故按状态轮询。
+func _wait_stage_roll_finished() -> void:
+	while _stage != null and _stage.roll_in_progress:
+		await get_tree().process_frame
+
+func _animate_dice_tray() -> void:
 	var tw := create_tween()
 	for _i: int in range(6):
 		tw.tween_callback(_roll_dice_visual_only)
 		tw.tween_interval(0.12)
 	tw.tween_callback(_render_dice)
 	await tw.finished
-	await get_tree().create_timer(0.35).timeout
+	await get_tree().create_timer(0.25).timeout
 
 func _roll_dice_visual_only() -> void:
 	for i: int in [0, 2]:
 		_set_die_atlas(_dice_atlases[i], randi_range(1, STANDARD_DIE_SIDES), &"none")
-
-func _run_tactical_window() -> PlayerState:
-	EventBus.challenge_phase_changed.emit(&"PHASE_TACTICAL_WINDOW", {
-		"atk_total": _current_total(ctx.attacker),
-		"def_total": _current_total(ctx.defender),
-	})
-	ctx.set_meta("atk_total", _current_total(ctx.attacker))
-	ctx.set_meta("def_total", _current_total(ctx.defender))
-
-	var attacker_leading: bool = _current_total(ctx.attacker) >= _current_total(ctx.defender)
-	var leader: PlayerState = ctx.attacker if attacker_leading else ctx.defender
-	var follower: PlayerState = ctx.defender if attacker_leading else ctx.attacker
-
-	var leader_action: StringName = await _ask_action(leader, true, false)
-	var pressed: bool = false
-	if leader_action == CheatActionData.ACTION_PRESS:
-		pressed = true
-		ctx.stake_multiplier *= 2.0
-		_header.text = "标准六面骰 · 败方上贡 ¥" + str(LOSS_TRANSFER) + " 并入狱　【翻倍施压】"
-		if leader.is_ai:
-			EventBus.portrait_state_requested.emit("smug")
-		else:
-			EventBus.pawn_emotion_requested.emit(leader.player_id, "happy")
-		await get_tree().create_timer(0.25).timeout
-
-	var follower_action: StringName = await _ask_action(follower, false, pressed)
-	match follower_action:
-		CheatActionData.ACTION_REROLL:
-			_apply_reroll(follower)
-		CheatActionData.ACTION_TAROT:
-			_apply_tarot(follower)
-	return null
-
-func _ask_action(actor: PlayerState, is_leader: bool, pressed: bool) -> StringName:
-	var options: Array[String] = _build_options(actor, is_leader, pressed)
-	var controller: ParticipantController = _ai if actor.is_ai else _human
-	if controller == null:
-		return CheatActionData.ACTION_NONE
-	var chosen: StringName = await controller.ask_tactical_action(
-		ctx, actor, is_leader, pressed, options
-	)
-	var ids: Array[StringName] = []
-	for entry: String in options:
-		ids.append(ParticipantController.action_id_of(entry))
-	return chosen if ids.has(chosen) else CheatActionData.ACTION_NONE
-
-func _build_options(actor: PlayerState, is_leader: bool, _pressed: bool) -> Array[String]:
-	var options: Array[String] = []
-	if is_leader:
-		options.append(CheatActionData.make(
-			CheatActionData.ACTION_PRESS, "翻倍施压 ×2.0", "把底注倍率推到 2.0x"
-		).to_signal_entry())
-	else:
-		var reroll_cost: int = int(float(ctx.base_stake) * 0.4)
-		if actor.cash >= reroll_cost:
-			options.append(CheatActionData.make(
-				CheatActionData.ACTION_REROLL,
-				"黑金重投 -¥" + str(reroll_cost),
-				"注入底池并重掷自己最小的骰子",
-				reroll_cost
-			).to_signal_entry())
-		var tarot_id: String = CheatActionData.find_tarot_in_hand(actor)
-		if not tarot_id.is_empty():
-			var config: CardConfig = CardSystem.get_card_config(tarot_id)
-			options.append(CheatActionData.make(
-				CheatActionData.ACTION_TAROT,
-				"塔罗出千 · " + (config.card_name if config != null else tarot_id),
-				"消耗一张暗黑塔罗改骰",
-				0,
-				tarot_id
-			).to_signal_entry())
-	options.append(CheatActionData.make(
-		CheatActionData.ACTION_NONE, "直接结算", "按当前点数定胜负"
-	).to_signal_entry())
-	return options
-
-func _apply_reroll(actor: PlayerState) -> void:
-	var cost: int = int(float(ctx.base_stake) * 0.4)
-	if actor.cash < cost:
-		return
-	var old_cash: int = actor.cash
-	actor.cash -= cost
-	EventBus.money_changed.emit(actor.player_id, old_cash, actor.cash, "黑金买通重投")
-	var faces: Array[DieFaceData] = atk_faces if actor == ctx.attacker else def_faces
-	var min_index: int = 0
-	for i: int in range(faces.size()):
-		if faces[i].base_value < faces[min_index].base_value:
-			min_index = i
-	faces[min_index] = _roll_standard_face()
-	_render_dice()
-
-func _apply_tarot(actor: PlayerState) -> void:
-	var card_id: String = CheatActionData.find_tarot_in_hand(actor)
-	if card_id.is_empty():
-		return
-	CardSystem.use_card(actor, card_id, -1, {})
-	match card_id:
-		CheatActionData.TAROT_WHEEL:
-			var own: Array[DieFaceData] = atk_faces if actor == ctx.attacker else def_faces
-			var rival: Array[DieFaceData] = def_faces if actor == ctx.attacker else atk_faces
-			var own_low: int = 0
-			var rival_high: int = 0
-			for i: int in range(own.size()):
-				if own[i].base_value < own[own_low].base_value:
-					own_low = i
-			for i: int in range(rival.size()):
-				if rival[i].base_value > rival[rival_high].base_value:
-					rival_high = i
-			var tmp: DieFaceData = own[own_low]
-			own[own_low] = rival[rival_high]
-			rival[rival_high] = tmp
-		CheatActionData.TAROT_DEVIL:
-			var key: StringName = &"atk_bonus" if actor == ctx.attacker else &"def_bonus"
-			ctx.set_meta(key, int(ctx.get_meta(key, 0)) + 4)
-			ctx.set_meta(&"devil_pact_user", actor)
-		CheatActionData.TAROT_HANGED:
-			ctx.set_meta(&"invert_low_wins", true)
-	_render_dice()
 
 func _evaluate_final_dice() -> ChallengeResult:
 	var res := ChallengeResult.new()
@@ -301,20 +222,11 @@ func _evaluate_final_dice() -> ChallengeResult:
 	var def_sum: int = _sum_faces(def_faces) + int(ctx.get_meta(&"def_bonus", 0))
 	res.attacker_total = atk_sum
 	res.defender_total = def_sum
-	var invert_rule: bool = bool(ctx.get_meta(&"invert_low_wins", false))
-
 	if atk_sum == def_sum:
-		var devil_user: Object = null
-		if ctx.has_meta(&"devil_pact_user"):
-			devil_user = ctx.get_meta(&"devil_pact_user")
-		if devil_user == ctx.attacker:
-			return _build_breach_result(ctx.defender, ctx.attacker, true, false)
-		if devil_user == ctx.defender:
-			return _build_breach_result(ctx.attacker, ctx.defender, false, true)
 		res.tier = ChallengeResult.OutcomeTier.DRAW
 		return res
 
-	var atk_wins: bool = (atk_sum < def_sum) if invert_rule else (atk_sum > def_sum)
+	var atk_wins: bool = atk_sum > def_sum
 	res.winner = ctx.attacker if atk_wins else ctx.defender
 	res.loser = ctx.defender if atk_wins else ctx.attacker
 
@@ -346,57 +258,65 @@ func _play_outcome_feedback(result: ChallengeResult) -> void:
 			_outcome.text = "碾压获胜！" + result.winner.display_name + " 夺走 ¥" + str(result.cash_transfer) + "，" + result.loser.display_name + " 入狱"
 		_:
 			_outcome.text = result.winner.display_name + " 获胜 · 夺走 ¥" + str(result.cash_transfer) + "，" + result.loser.display_name + " 入狱"
-	await get_tree().create_timer(0.8).timeout
 
-# -----------------------------------------------------------------------------
-# 战术信号 UI（真人按钮 + 3 秒保底倒计时）
-# -----------------------------------------------------------------------------
+	# pixel 舞台结算演出：冲刺踢倒 → 踩背比耶循环 / 契约反噬自爆 / 平局回待机。
+	# 循环动画会一直播放，直到 _wait_for_exit_click() 收到玩家点击。
+	if _stage != null:
+		var left_won: bool = result.winner == _left_player
+		var breach_on_left: bool = result.loser == _left_player
+		await _stage.play_outcome_finisher(
+			_tier_id(result.tier), left_won, breach_on_left
+		)
+	else:
+		await get_tree().create_timer(0.8).timeout
 
-func _on_tactical_requested(
-	request_id: int, _side: String, options: Array[String], timeout_sec: float
-) -> void:
-	_active_tactical_id = request_id
-	_clear_choice_buttons()
-	_tactical_prompt.text = "抉择窗口（" + str(timeout_sec) + " 秒）："
-	_timer_bar.value = 100.0
-	for entry: String in options:
-		var parts: PackedStringArray = entry.split("|", true, 1)
-		var action: String = parts[0]
-		var label: String = parts[1] if parts.size() > 1 else action
-		var button := Button.new()
-		button.text = label
-		button.custom_minimum_size = Vector2(190.0, 44.0)
-		var callback := Callable(self, "_on_choice_pressed").bind(action)
-		button.pressed.connect(callback)
-		_choice_callbacks.append(callback)
-		_choice_box.add_child(button)
+func _tier_id(tier: ChallengeResult.OutcomeTier) -> String:
+	match tier:
+		ChallengeResult.OutcomeTier.DRAW:
+			return "DRAW"
+		ChallengeResult.OutcomeTier.NORMAL_WIN:
+			return "NORMAL_WIN"
+		ChallengeResult.OutcomeTier.DOMINATION_WIN:
+			return "DOMINATION_WIN"
+		ChallengeResult.OutcomeTier.CONTRACT_BREACH:
+			return "CONTRACT_BREACH"
+		ChallengeResult.OutcomeTier.FORFEIT:
+			return "FORFEIT"
+	return "DRAW"
 
-	if _tactical_tween != null and _tactical_tween.is_running():
-		_tactical_tween.kill()
-	_tactical_tween = create_tween()
-	_tactical_tween.tween_property(_timer_bar, "value", 0.0, timeout_sec)
-	_tactical_tween.tween_callback(_on_choice_pressed.bind(""))
-
-func _on_choice_pressed(action: String) -> void:
-	if _active_tactical_id < 0:
-		return
-	var request_id: int = _active_tactical_id
-	_active_tactical_id = -1
-	if _tactical_tween != null and _tactical_tween.is_running():
-		_tactical_tween.kill()
-	_clear_choice_buttons()
-	_tactical_prompt.text = ""
-	EventBus.challenge_tactical_resolved.emit(request_id, action)
-
-func _clear_choice_buttons() -> void:
-	for child: Node in _choice_box.get_children():
-		_choice_box.remove_child(child)
-		child.queue_free()
-	_choice_callbacks.clear()
+## 结算态停留：演出结束后显示按钮，玩家点击离场前不把结果交给管理器结算。
+func _wait_for_exit_click() -> void:
+	var state: Dictionary = {"pressed": false}
+	var callback := func() -> void:
+		state["pressed"] = true
+	if not _exit_button.pressed.is_connected(callback):
+		_exit_button.pressed.connect(callback)
+	_exit_button.visible = true
+	_exit_button.disabled = false
+	while not bool(state["pressed"]):
+		await get_tree().process_frame
+	_exit_button.visible = false
+	_exit_button.disabled = true
+	if _exit_button.pressed.is_connected(callback):
+		_exit_button.pressed.disconnect(callback)
 
 # -----------------------------------------------------------------------------
 # 工具
 # -----------------------------------------------------------------------------
+
+## 解析战斗精灵 ID：人类默认 male，支持 character_id / meta("combat_char_id") 指定 female。
+func _combat_char_id(player: PlayerState) -> String:
+	if player == null:
+		return "male"
+	if player.has_meta("combat_char_id"):
+		return str(player.get_meta("combat_char_id"))
+	var cid: String = player.character_id.strip_edges().to_lower()
+	if cid.contains("qingning") or cid.contains("rival"):
+		return "qingning"
+	if cid.contains("female") or cid.contains("女"):
+		return "female"
+	return "male"
+
 
 ## 专属骰相关工具保留，供后续规则修正时恢复；本轮战斗统一使用标准 1~6 骰。
 func _die_for(player: PlayerState) -> CustomDieResource:
@@ -416,7 +336,7 @@ func _build_fallback_die() -> CustomDieResource:
 	for value: int in range(1, 7):
 		var face := DieFaceData.new()
 		face.base_value = value
-		face.display_label = str(value)
+		face.display_label = str(face.base_value)
 		die.faces.append(face)
 	return die
 
@@ -471,19 +391,6 @@ func _render_dice() -> void:
 		rect.self_modulate = atlas.get_meta("tint", Color.WHITE)
 	_atk_total.text = "合计 " + str(_sum_faces(atk_faces))
 	_def_total.text = "合计 " + str(_sum_faces(def_faces))
-
-func _build_breach_result(
-	winner: PlayerState, culprit: PlayerState, attacker_culprit: bool, defender_culprit: bool
-) -> ChallengeResult:
-	var res := ChallengeResult.new()
-	res.tier = ChallengeResult.OutcomeTier.CONTRACT_BREACH
-	res.winner = winner
-	res.loser = culprit
-	res.attacker_total = _sum_faces(atk_faces)
-	res.defender_total = _sum_faces(def_faces)
-	res.send_attacker_to_jail = attacker_culprit
-	res.send_defender_to_jail = defender_culprit
-	return res
 
 ## 掷骰前主动认输：上贡固定 ¥300，不掷骰、不入狱。
 func _build_surrender_result(winner: PlayerState, loser: PlayerState) -> ChallengeResult:

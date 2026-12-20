@@ -7,7 +7,7 @@ enum OutcomeTier {
 	DRAW,            # 点数持平（无资金转移）
 	NORMAL_WIN,      # 净胜 1~3 点（败方上贡 ¥500 并入狱）
 	DOMINATION_WIN,  # 净胜 4 点以上（同样上贡 ¥500 并入狱，仅演出更强）
-	CONTRACT_BREACH, # 双骷髅 / 恶魔契约反噬（违约方入狱）
+	CONTRACT_BREACH, # 契约违约反噬（违约方入狱）
 }
 
 var tier: OutcomeTier = OutcomeTier.DRAW

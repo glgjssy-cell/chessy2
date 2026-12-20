@@ -2,6 +2,7 @@ class_name ChallengeOverlay
 extends CanvasLayer
 ## 顶层挑战浮层（layer=30）：路过询问条 + 对撞切入 + 赌桌挂载根。
 ## 所有节点都在独立 CanvasLayer 内创建/销毁，主棋盘节点状态完整保留。
+## 单机游戏：询问条不设倒计时，玩家未做选择前流程一直等待。
 
 const COLOR_GOLD: Color = Color("#FCDE84")
 const COLOR_BODY: Color = Color("#F7F1E3")
@@ -10,14 +11,14 @@ const COLOR_BODY: Color = Color("#F7F1E3")
 @onready var _prompt_target: Label = $PassPromptPanel/PromptVBox/TargetLabel
 @onready var _prompt_detail: Label = $PassPromptPanel/PromptVBox/DetailLabel
 @onready var _prompt_index: Label = $PassPromptPanel/PromptVBox/IndexLabel
-@onready var _countdown: ProgressBar = $PassPromptPanel/PromptVBox/CountdownBar
+@onready var _challenge_button: Button = $PassPromptPanel/PromptVBox/ButtonRow/ChallengeButton
+@onready var _skip_button: Button = $PassPromptPanel/PromptVBox/ButtonRow/SkipButton
 @onready var _cut_in: Control = $VersusCutInRoot
 @onready var _cut_attacker: Panel = $VersusCutInRoot/AttackerCutIn
 @onready var _cut_defender: Panel = $VersusCutInRoot/DefenderCutIn
 @onready var _arena_mount: Control = $ArenaMountRoot
 
 var _active_prompt_id: int = -1
-var _prompt_tween: Tween
 var _cut_tween: Tween
 var _prompt_callbacks: Array[Callable] = []
 
@@ -33,58 +34,59 @@ func _ready() -> void:
 	EventBus.challenge_finished.connect(_on_challenge_finished)
 
 # -----------------------------------------------------------------------------
-# 路过确认条：5 秒超时默认放行
+# 路过确认条：无倒计时，玩家点选前一直等待
+# mode == "initiate"：玩家路过 AI，询问是否发起挑战
+# mode == "defend"：AI 路过人类玩家，询问接受挑战 / 上贡认输
 # -----------------------------------------------------------------------------
 
 func _on_prompt_requested(
-	request_id: int, prompt: Dictionary, timeout_sec: float
+	request_id: int, prompt: Dictionary, _timeout_sec: float
 ) -> void:
 	_clear_prompt_callbacks()
 	_active_prompt_id = request_id
-	_prompt_target.text = str(prompt.get("target_name", "对手"))
-	_prompt_detail.text = (
-		"现金 ¥" + str(prompt.get("target_cash", 0)) + "　·　途经格 #" + str(prompt.get("tile_id", -1))
-	)
+	var mode: String = str(prompt.get("mode", "initiate"))
 	var idx: int = int(prompt.get("candidate_index", 0))
 	var total: int = int(prompt.get("candidate_total", 0))
-	_prompt_index.text = (
-		"目标 " + str(idx) + "/" + str(total) + " · 是否发起挑战？"
-		if idx > 0 and total > 0 else "是否发起挑战？"
-	)
+	if mode == "defend":
+		var challenger: String = str(prompt.get("mover_name", "对手"))
+		_prompt_target.text = challenger + " 向你发起挑战！"
+		_prompt_detail.text = (
+			"对方现金 ¥" + str(prompt.get("mover_cash", 0))
+			+ "　·　途经格 #" + str(prompt.get("tile_id", -1))
+		)
+		_prompt_index.text = "接受挑战，还是上贡认输？"
+		_challenge_button.text = "接受挑战"
+		_skip_button.text = "上贡认输"
+	else:
+		_prompt_target.text = str(prompt.get("target_name", "对手"))
+		_prompt_detail.text = (
+			"现金 ¥" + str(prompt.get("target_cash", 0)) + "　·　途经格 #" + str(prompt.get("tile_id", -1))
+		)
+		_prompt_index.text = (
+			"目标 " + str(idx) + "/" + str(total) + " · 是否发起挑战？"
+			if idx > 0 and total > 0 else "是否发起挑战？"
+		)
+		_challenge_button.text = "发起挑战"
+		_skip_button.text = "放行 / 跳过"
 	_prompt.visible = true
-	_countdown.value = 100.0
 
 	for accepted: bool in [true, false]:
-		var button: Button = (
-			$PassPromptPanel/PromptVBox/ButtonRow/ChallengeButton if accepted
-			else $PassPromptPanel/PromptVBox/ButtonRow/SkipButton
-		)
+		var button: Button = _challenge_button if accepted else _skip_button
 		var callback := Callable(self, "_answer_prompt").bind(accepted)
 		if button.pressed.is_connected(callback) == false:
 			button.pressed.connect(callback)
 			_prompt_callbacks.append(callback)
-
-	if _prompt_tween != null and _prompt_tween.is_running():
-		_prompt_tween.kill()
-	_prompt_tween = create_tween()
-	_prompt_tween.tween_property(_countdown, "value", 0.0, timeout_sec)
-	_prompt_tween.tween_callback(_answer_prompt.bind(false))
 
 func _answer_prompt(accepted: bool) -> void:
 	if _active_prompt_id < 0:
 		return
 	var request_id: int = _active_prompt_id
 	_active_prompt_id = -1
-	if _prompt_tween != null and _prompt_tween.is_running():
-		_prompt_tween.kill()
 	_prompt.visible = false
 	EventBus.challenge_prompt_resolved.emit(request_id, accepted)
 
 func _clear_prompt_callbacks() -> void:
-	var buttons: Array[Button] = [
-		$PassPromptPanel/PromptVBox/ButtonRow/ChallengeButton,
-		$PassPromptPanel/PromptVBox/ButtonRow/SkipButton,
-	]
+	var buttons: Array[Button] = [_challenge_button, _skip_button]
 	for callback: Callable in _prompt_callbacks:
 		for button: Button in buttons:
 			if button.pressed.is_connected(callback):

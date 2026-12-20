@@ -8,10 +8,6 @@ const MAX_HAND_SIZE: int = 4
 const ID_REMOTE_DICE: String = "remote_dice"
 const ID_ROADBLOCK: String = "roadblock"
 const ID_RENT_SHIELD: String = "rent_shield"
-# 暗黑塔罗：在掷骰博弈的战术窗口消耗，不在掷骰前使用。
-const ID_WHEEL_OF_FORTUNE: String = "wheel_of_fortune"
-const ID_DEVIL_PACT: String = "devil_pact"
-const ID_HANGED_MAN: String = "hanged_man"
 
 ## 静态注册表：card_id -> CardConfig。每次调用生成新实例，避免调用方意外改脏全局配置。
 static func get_registry() -> Dictionary:
@@ -33,24 +29,6 @@ static func get_registry() -> Dictionary:
 		"免租护盾",
 		"抵消下一次踩中他人地产的全部过路费（同时提供挑战豁免）",
 		"none"
-	)
-	registry[ID_WHEEL_OF_FORTUNE] = CardConfig.new(
-		ID_WHEEL_OF_FORTUNE,
-		"命运之轮",
-		"挑战战术窗口：交换自己最低骰与对手最高骰",
-		"challenge"
-	)
-	registry[ID_DEVIL_PACT] = CardConfig.new(
-		ID_DEVIL_PACT,
-		"恶魔契约",
-		"挑战战术窗口：总点数 +4；未获胜则违约入狱",
-		"challenge"
-	)
-	registry[ID_HANGED_MAN] = CardConfig.new(
-		ID_HANGED_MAN,
-		"倒吊人",
-		"挑战战术窗口：本局点数小者获胜",
-		"challenge"
 	)
 	return registry
 
@@ -99,9 +77,6 @@ static func use_card(
 					player.player_id, player.skip_turns, player.has_rent_shield
 				)
 				applied = true
-		ID_WHEEL_OF_FORTUNE, ID_DEVIL_PACT, ID_HANGED_MAN:
-			# 暗黑塔罗的实际效果由 DiceClashArena 在战术窗口结算；此处只负责消耗手牌。
-			applied = true
 
 	if applied:
 		player.hand_cards.erase(card_id)

@@ -7,7 +7,8 @@ static func build_demo_rules(rival_name: String) -> Array[DialogueRule]:
 	var rules: Array[DialogueRule] = []
 
 	# 1. 开局：阻塞式 2 句（平静 -> 得意）+ 末尾态度选择
-	# 兴奋值语义：越挑衅越上头。友好态度降低兴奋值，挑衅抬高兴奋值。
+	# 【临时归零】兴奋值挂点已全部停用（excitement_delta=0），等待后续重新接入。
+	# 原语义：越挑衅越上头；恢复时 友好 -10 / 挑衅 +10。
 	rules.append(_make(
 		"match_start_intro", DialogueRule.TriggerType.MATCH_START, DialogueRule.Mode.MODAL,
 		100, true, 0, -1, 0.0,
@@ -17,9 +18,9 @@ static func build_demo_rules(rival_name: String) -> Array[DialogueRule]:
 		],
 		0, 100,
 		[
-			_choice("友谊第一，今天开心就好~", -10, "none", "touched",
+			_choice("友谊第一，今天开心就好~", 0, "none", "touched",
 				"哼哼，算你会说话，那我稍微温柔一点咯。"),
-			_choice("准备好破产求饶吧！", 10, "none", "angry",
+			_choice("准备好破产求饶吧！", 0, "none", "angry",
 				"好大的口气！看谁先把谁的地皮买光！"),
 		]
 	))
@@ -43,6 +44,7 @@ static func build_demo_rules(rival_name: String) -> Array[DialogueRule]:
 	))
 
 	# 4. AI 踩中人类高额地产：求情分支（玩家决定是否打七折）
+	# 【临时归零】原 delta：七折 -20 / 一分不少 +15；重新接入兴奋值挂点时恢复。
 	rules.append(_make(
 		"toll_ai_suffers_plea", DialogueRule.TriggerType.TOLL_PAID, DialogueRule.Mode.MODAL,
 		92, true, 0, 1, 0.30,
@@ -52,9 +54,9 @@ static func build_demo_rules(rival_name: String) -> Array[DialogueRule]:
 		],
 		0, 100,
 		[
-			_choice("看在你这么惨的份上，收你七折吧", -20, "discount_30", "touched",
+			_choice("看在你这么惨的份上，收你七折吧", 0, "discount_30", "touched",
 				"诶？！真的假的……谢啦，这份人情我记下了！"),
-			_choice("商场上没有情面，一分都不能少！", 15, "none", "angry",
+			_choice("商场上没有情面，一分都不能少！", 0, "none", "angry",
 				"魔鬼！大奸商！你给我等着瞧！"),
 		]
 	))

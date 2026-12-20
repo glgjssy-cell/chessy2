@@ -51,7 +51,15 @@ func _handle_shop(p: PlayerState) -> void:
 	fsm.transition_to(&"StateTurnEnd")
 
 ## 监狱格：走入即入狱，判定门槛重置为 5；下回合开始由 StateJailRoll 掷骰判定出狱。
+## 【青柠例外】掷骰走入监狱格不入狱，按空白格放行并广播事件挂点（事件内容待设计）。
 func _handle_prison(p: PlayerState) -> void:
+	# 本作 AI 仅青柠一人，与商店格「青柠踩中视为空白格放行」的口径一致。
+	# 事件尚未设计完成：先发射挂点信号，后续在信号接收侧接入事件内容即可。
+	if p.is_ai:
+		EventBus.qingning_prison_tile_landed.emit(p.player_id, p.current_tile_id)
+		fsm.transition_to(&"StateTurnEnd")
+		return
+
 	p.enter_jail()
 	EventBus.player_jail_status_updated.emit(p.player_id, true, p.jail_break_threshold)
 	await DialogueManager.trigger_and_await(
