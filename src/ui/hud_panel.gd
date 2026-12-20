@@ -39,7 +39,18 @@ var _is_human_turn: bool = false
 var _hand_enabled: bool = false
 var _hand_cards: Array[String] = []
 var _is_jailed: bool = false
-var _jail_remaining: int = 0
+var _jail_remaining: int = 0  # 现表示出狱判定所需点数（原为剩余回合数）
+
+# --- 出狱判定浮层：判定骰 vs 角色掷骰 ---
+var _jail_panel: PanelContainer
+var _jail_required_atlas: AtlasTexture
+var _jail_rolled_atlas: AtlasTexture
+var _jail_required_label: Label
+var _jail_result_label: Label
+var _jail_roll_active: bool = false
+var _jail_roll_pending: bool = false
+var _jail_tween: Tween
+var _jail_hide_tween: Tween
 
 # --- 点击掷骰的状态门控 ---
 var _pre_roll_active: bool = false
@@ -84,6 +95,8 @@ func _ready() -> void:
 	EventBus.hand_cards_updated.connect(_on_hand_cards_updated)
 	EventBus.player_status_updated.connect(_on_player_status_updated)
 	EventBus.player_jail_status_updated.connect(_on_player_jail_status_updated)
+	EventBus.jail_roll_started.connect(_on_jail_roll_started)
+	EventBus.jail_roll_resolved.connect(_on_jail_roll_resolved)
 	EventBus.chance_event_triggered.connect(_on_chance_event_triggered)
 	EventBus.roadblock_target_picked.connect(_on_roadblock_target_picked)
 	EventBus.roadblock_select_mode_changed.connect(_on_select_mode_changed)
@@ -180,6 +193,97 @@ func _build_phase3_ui() -> void:
 	_chance_desc.add_theme_color_override("font_color", COLOR_BODY)
 	chance_vbox.add_child(_chance_desc)
 
+	# 出狱判定浮层：左侧固定判定骰，右侧角色掷骰，结果文字给出比较结论。
+	_jail_panel = PanelContainer.new()
+	_jail_panel.offset_left = 430.0
+	_jail_panel.offset_top = 216.0
+	_jail_panel.offset_right = 850.0
+	_jail_panel.offset_bottom = 476.0
+	_jail_panel.visible = false
+	_jail_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_jail_panel)
+	var jail_vbox: VBoxContainer = VBoxContainer.new()
+	jail_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	jail_vbox.add_theme_constant_override("separation", 10)
+	_jail_panel.add_child(jail_vbox)
+	var jail_title: Label = Label.new()
+	jail_title.text = "出狱判定（掷出 ≥ 门槛点数即可出狱）"
+	jail_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	jail_title.add_theme_font_size_override("font_size", 22)
+	jail_title.add_theme_color_override("font_color", COLOR_GOLD)
+	jail_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	jail_vbox.add_child(jail_title)
+
+	var jail_dice_row: HBoxContainer = HBoxContainer.new()
+	jail_dice_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	jail_dice_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	jail_dice_row.add_theme_constant_override("separation", 36)
+	jail_vbox.add_child(jail_dice_row)
+
+	_jail_required_atlas = _new_dice_atlas()
+	var required_col: VBoxContainer = VBoxContainer.new()
+	required_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_jail_required_label = Label.new()
+	_jail_required_label.text = "出狱门槛：5"
+	_jail_required_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_jail_required_label.add_theme_color_override("font_color", COLOR_BODY)
+	_jail_required_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	required_col.add_child(_jail_required_label)
+	var required_face: TextureRect = TextureRect.new()
+	required_face.texture = _jail_required_atlas
+	required_face.custom_minimum_size = Vector2(64.0, 64.0)
+	required_face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	required_face.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	required_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	required_col.add_child(required_face)
+	jail_dice_row.add_child(required_col)
+
+	var versus: Label = Label.new()
+	versus.text = "VS"
+	versus.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	versus.add_theme_font_size_override("font_size", 24)
+	versus.add_theme_color_override("font_color", COLOR_MUTED)
+	versus.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	jail_dice_row.add_child(versus)
+
+	_jail_rolled_atlas = _new_dice_atlas()
+	var rolled_col: VBoxContainer = VBoxContainer.new()
+	rolled_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var rolled_caption: Label = Label.new()
+	rolled_caption.text = "角色掷骰"
+	rolled_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rolled_caption.add_theme_color_override("font_color", COLOR_BODY)
+	rolled_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rolled_col.add_child(rolled_caption)
+	var rolled_face: TextureRect = TextureRect.new()
+	rolled_face.texture = _jail_rolled_atlas
+	rolled_face.custom_minimum_size = Vector2(64.0, 64.0)
+	rolled_face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rolled_face.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	rolled_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rolled_col.add_child(rolled_face)
+	jail_dice_row.add_child(rolled_col)
+
+	_jail_result_label = Label.new()
+	_jail_result_label.text = ""
+	_jail_result_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_jail_result_label.add_theme_font_size_override("font_size", 18)
+	_jail_result_label.add_theme_color_override("font_color", COLOR_BODY)
+	_jail_result_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	jail_vbox.add_child(_jail_result_label)
+
+func _new_dice_atlas() -> AtlasTexture:
+	var atlas: AtlasTexture = AtlasTexture.new()
+	atlas.atlas = _dice_atlas.atlas if _dice_atlas != null else null
+	atlas.region = Rect2(0.0, 0.0, 64.0, 64.0)
+	return atlas
+
+func _set_atlas_face(atlas: AtlasTexture, value: int) -> void:
+	if atlas == null:
+		return
+	atlas.region = Rect2(float(clampi(value, 1, 6) - 1) * 64.0, 0.0, 64.0, 64.0)
+	atlas.emit_changed()
+
 # -----------------------------------------------------------------------------
 # 原有事件响应
 # -----------------------------------------------------------------------------
@@ -188,6 +292,10 @@ func _on_turn_started(_player_id: int, player_name: String, is_ai: bool) -> void
 	turn_label.text = "当前回合：" + player_name
 	_is_human_turn = not is_ai
 	_roll_requested = false
+	_jail_roll_active = false
+	_jail_roll_pending = false
+	if _jail_panel != null:
+		_jail_panel.visible = false
 	_refresh_roll_catcher()
 	if hud_avatar != null:
 		hud_avatar.set_portrait_state("normal")
@@ -213,6 +321,12 @@ func _on_roll_catcher_gui_input(event: InputEvent) -> void:
 	var mouse_event: InputEventMouseButton = event as InputEventMouseButton
 	if not mouse_event.pressed or mouse_event.button_index != MOUSE_BUTTON_LEFT:
 		return
+	# 出狱判定优先消费点击：与后续正常移动掷骰是两次独立掷骰。
+	if _jail_roll_active and not _jail_roll_pending:
+		_jail_roll_pending = true
+		_refresh_roll_catcher()
+		EventBus.jail_roll_requested.emit()
+		return
 	if not _can_roll_by_click():
 		return
 	_roll_requested = true
@@ -226,6 +340,8 @@ func _can_roll_by_click() -> bool:
 		and not _modal_active
 		and not _select_mode
 		and not _roll_requested
+		and not _jail_roll_active
+		and not _jail_roll_pending
 		and not _dice_panel.visible
 		and not property_panel.visible
 		and not match_end_panel.visible
@@ -233,11 +349,15 @@ func _can_roll_by_click() -> bool:
 
 ## 仅在可掷骰时让点击区吞掉鼠标事件；其余时候放行给卡牌/地块等交互控件。
 func _refresh_roll_catcher() -> void:
+	var jail_click: bool = _jail_roll_active and not _jail_roll_pending
 	var can_roll: bool = _can_roll_by_click()
 	roll_catcher.mouse_filter = (
-		Control.MOUSE_FILTER_STOP if can_roll else Control.MOUSE_FILTER_IGNORE
+		Control.MOUSE_FILTER_STOP if (can_roll or jail_click) else Control.MOUSE_FILTER_IGNORE
 	)
-	roll_hint.text = "点击任意空白处掷骰" if can_roll else ""
+	if jail_click:
+		roll_hint.text = "点击任意空白处掷出狱骰"
+	else:
+		roll_hint.text = "点击任意空白处掷骰" if can_roll else ""
 
 func _on_modal_started(_lines: Array[Dictionary]) -> void:
 	_modal_active = true
@@ -413,12 +533,55 @@ func _on_player_status_updated(player_id: int, skip_turns: int, has_shield: bool
 	_skip_turns = skip_turns
 	_refresh_status_badges()
 
-func _on_player_jail_status_updated(player_id: int, is_in_jail: bool, remaining_turns: int) -> void:
+func _on_player_jail_status_updated(player_id: int, is_in_jail: bool, required_value: int) -> void:
 	if player_id != 1:
 		return
 	_is_jailed = is_in_jail
-	_jail_remaining = remaining_turns
+	_jail_remaining = required_value
 	_refresh_status_badges()
+
+## 出狱判定开始：左侧判定骰显示所需点数，人类等待点击掷骰，AI 等待状态机自动结算。
+func _on_jail_roll_started(_player_id: int, required_value: int, is_ai: bool) -> void:
+	if _jail_panel == null:
+		return
+	_set_atlas_face(_jail_required_atlas, required_value)
+	_set_atlas_face(_jail_rolled_atlas, 1)
+	_jail_required_label.text = "出狱门槛：" + str(clampi(required_value, 1, 6))
+	_jail_result_label.text = "对手掷骰中……" if is_ai else "点击任意空白处掷出狱骰"
+	_jail_roll_active = not is_ai
+	_jail_roll_pending = false
+	_jail_panel.visible = true
+	_refresh_roll_catcher()
+
+## 判定结果：角色骰滚动后定格，与判定骰同屏比较。
+func _on_jail_roll_resolved(_player_id: int, required_value: int, rolled_value: int, success: bool) -> void:
+	if _jail_panel == null:
+		return
+	_set_atlas_face(_jail_required_atlas, required_value)
+	_jail_required_label.text = "出狱门槛：" + str(clampi(required_value, 1, 6))
+	_jail_result_label.text = (
+		"掷出 " + str(rolled_value) + " ≥ " + str(required_value) + "，成功出狱！"
+		if success else
+		"掷出 " + str(rolled_value) + " < " + str(required_value) + "，继续服刑（门槛 -1）"
+	)
+	_jail_roll_active = false
+	_jail_roll_pending = false
+	_refresh_roll_catcher()
+	_play_jail_dice(rolled_value)
+	if _jail_hide_tween != null and _jail_hide_tween.is_running():
+		_jail_hide_tween.kill()
+	_jail_hide_tween = create_tween()
+	_jail_hide_tween.tween_interval(1.8)
+	_jail_hide_tween.tween_callback(func() -> void: _jail_panel.visible = false)
+
+func _play_jail_dice(value: int) -> void:
+	if _jail_tween != null and _jail_tween.is_running():
+		_jail_tween.kill()
+	_jail_tween = create_tween()
+	for _i: int in range(10):
+		_jail_tween.tween_callback(func() -> void: _set_atlas_face(_jail_rolled_atlas, randi_range(1, 6)))
+		_jail_tween.tween_interval(0.05)
+	_jail_tween.tween_callback(func() -> void: _set_atlas_face(_jail_rolled_atlas, value))
 
 func _refresh_status_badges() -> void:
 	var badges: Array[String] = []
@@ -427,7 +590,7 @@ func _refresh_status_badges() -> void:
 	if _skip_turns > 0:
 		badges.append("[休养跳过: " + str(_skip_turns) + "]")
 	if _is_jailed:
-		badges.append("[服刑中: " + str(_jail_remaining) + " 回合]")
+		badges.append("[服刑中 · 出狱需 ≥" + str(_jail_remaining) + "]")
 	var text: String = ""
 	for badge: String in badges:
 		text += badge + "  "

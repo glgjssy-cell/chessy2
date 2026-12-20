@@ -1,7 +1,7 @@
 class_name StateTurnStart
 extends TurnState
-## 回合开始：首次进入播放开局模态寒暄；监狱禁足时跳过本回合；资金告急时弹气泡。
-## Phase 3：禁足分支播放 PRISON_STAY 吐槽后直接进入 StateTurnEnd。
+## 回合开始：首次进入播放开局模态寒暄；在狱中则转入出狱判定；资金告急时弹气泡。
+## 出狱判定由 StateJailRoll 负责；扭伤等 skip_turns 禁足仍在此跳过回合。
 
 func enter(_context: Dictionary = {}) -> void:
 	var p: PlayerState = fsm.get_active_player()
@@ -12,24 +12,9 @@ func enter(_context: Dictionary = {}) -> void:
 		if fsm.current_state != self:
 			return
 
-	# 挑战入狱：消耗 1 层 jail_turns 并跳过本回合，出狱后恢复可挑战状态。
+	# 监狱：回合开始先掷出狱骰，与场上判定骰比较（成功则本回合继续正常行动）。
 	if p.is_in_jail:
-		p.jail_turns = maxi(0, p.jail_turns - 1)
-		if p.jail_turns == 0:
-			p.is_in_jail = false
-		EventBus.player_jail_status_updated.emit(p.player_id, p.is_in_jail, p.jail_turns)
-		EventBus.turn_started.emit(p.player_id, p.display_name, p.is_ai)
-		EventBus.pre_roll_phase_changed.emit(false)
-		await DialogueManager.trigger_and_await(
-			DialogueRule.TriggerType.PRISON_STAY,
-			{"actor_is_ai": 1 if p.is_ai else 0}
-		)
-		if fsm.current_state != self:
-			return
-		await get_tree().create_timer(0.8).timeout
-		if fsm.current_state != self:
-			return
-		fsm.transition_to(&"StateTurnEnd")
+		fsm.transition_to(&"StateJailRoll")
 		return
 
 	# Phase 3：监狱禁足 —— 消耗 1 层 skip_turns，吐槽后跳过本回合

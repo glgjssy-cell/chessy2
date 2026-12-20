@@ -37,8 +37,6 @@ theme/custom="res://assets/fonts/cjk_theme.tres"
 
 [rendering]
 
-2d/snap/snap_2d_transforms_to_pixel=false
-
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true

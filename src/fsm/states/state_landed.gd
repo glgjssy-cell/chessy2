@@ -50,11 +50,10 @@ func _handle_shop(p: PlayerState) -> void:
 		return
 	fsm.transition_to(&"StateTurnEnd")
 
-## 监狱禁足格：设置 1 回合跳过，吐槽后结束回合（下一回合由 StateTurnStart 消费）。
+## 监狱格：走入即入狱，判定门槛重置为 5；下回合开始由 StateJailRoll 掷骰判定出狱。
 func _handle_prison(p: PlayerState) -> void:
-	p.skip_turns = 1
-	p.is_imprisoned = true
-	EventBus.player_status_updated.emit(p.player_id, p.skip_turns, p.has_rent_shield)
+	p.enter_jail()
+	EventBus.player_jail_status_updated.emit(p.player_id, true, p.jail_break_threshold)
 	await DialogueManager.trigger_and_await(
 		DialogueRule.TriggerType.PRISON_STAY,
 		{"actor_is_ai": 1 if p.is_ai else 0}

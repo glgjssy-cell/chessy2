@@ -148,10 +148,10 @@ func apply_result_to_board(ctx: ChallengeContext, result: ChallengeResult) -> vo
 		parent_layer.call("unmount_arena")
 
 func _send_to_jail(player: PlayerState) -> void:
-	player.is_in_jail = true
-	player.jail_turns = 2
+	player.enter_jail()
+	player.jail_turns = 2  # 旧计数仅作兼容保留；回合开始改由出狱骰判定
 	board.send_to_jail_tile(player)
-	EventBus.player_jail_status_updated.emit(player.player_id, true, player.jail_turns)
+	EventBus.player_jail_status_updated.emit(player.player_id, true, player.jail_break_threshold)
 	EventBus.pawn_emotion_requested.emit(player.player_id, "shock")
 
 func _play_result_feedback(ctx: ChallengeContext, result: ChallengeResult) -> void:

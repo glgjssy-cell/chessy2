@@ -1,23 +1,9 @@
 class_name DialogueOverlay
 extends CanvasLayer
-## 对手情绪卡 / 轻量气泡 / 阻塞式 VN 模态框。
+## 轻量吐槽气泡 / 阻塞式 VN 模态框（对手姓名与资金由 HUD 顶部头像栏承载）。
 ## 按 Phase 2 规范用 Godot 原生 Control 在代码中构建。
 ## 【DirA 美术接入】吐槽气泡换酒红暗紫金边九宫格；全部台词迁移为亮色体系；
 ## 弹出走 0.16s TRANS_BACK 缩放淡入、停留 2.8s 后 0.25s 淡出。
-
-const EMOJI: Dictionary = {
-	"normal": "🙂", "smug": "😏", "angry": "💢", "panic": "😱", "touched": "✨",
-}
-const EMOTION_NAMES: Dictionary = {
-	"normal": "平静", "smug": "得意", "angry": "恼火", "panic": "慌张", "touched": "触动",
-}
-const EMOTION_COLORS: Dictionary = {
-	"normal": Color(0.45, 0.72, 0.95),
-	"smug": Color(0.98, 0.72, 0.25),
-	"angry": Color(0.92, 0.30, 0.30),
-	"panic": Color(0.75, 0.45, 0.92),
-	"touched": Color(0.98, 0.60, 0.75),
-}
 
 # DirA 语义色板（文档 5.1）
 const COLOR_BODY: Color = Color("#F7F1E3")    # 暖象牙白：正文
@@ -30,9 +16,6 @@ const BUBBLE_TEX: Texture2D = preload("res://assets/sprites/ui/ui_bubble_bark_9p
 const PORTRAIT_SCENE: PackedScene = preload("res://scenes/ui/qingning_portrait_ui.tscn")
 
 var _root: Control
-var _rival_card: PanelContainer
-var _portrait_block: ColorRect
-var _emotion_label: Label
 var _bark_panel: PanelContainer
 var _bark_label: Label
 var _bark_timer: Timer
@@ -55,7 +38,6 @@ var _reply_shown: bool = false
 func _ready() -> void:
 	layer = 10
 	_build_ui()
-	EventBus.character_emotion_changed.connect(_on_character_emotion_changed)
 	EventBus.excitement_changed.connect(_on_excitement_changed)
 	EventBus.portrait_state_requested.connect(_on_portrait_state_requested)
 	EventBus.turn_started.connect(_on_turn_started)
@@ -74,37 +56,7 @@ func _build_ui() -> void:
 	_root.theme = load("res://assets/fonts/cjk_theme.tres") as Theme
 	add_child(_root)
 
-	# 组件 A：右上角对手状态卡（情绪色条 + 情绪文字；兴奋槽已迁至左侧 BondGaugeUI 节点）
-	_rival_card = PanelContainer.new()
-	_rival_card.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_rival_card.offset_left = -300.0
-	_rival_card.offset_top = 100.0
-	_rival_card.offset_right = -20.0
-	_rival_card.offset_bottom = 214.0
-	_rival_card.pivot_offset = Vector2(140.0, 57.0)
-	_root.add_child(_rival_card)
-
-	var card_vbox: VBoxContainer = VBoxContainer.new()
-	_rival_card.add_child(card_vbox)
-	var name_label: Label = Label.new()
-	name_label.text = "对手 · " + DialogueManager.ai_display_name
-	name_label.add_theme_font_size_override("font_size", 15)
-	name_label.add_theme_color_override("font_color", COLOR_GOLD)
-	card_vbox.add_child(name_label)
-
-	_portrait_block = ColorRect.new()
-	# 头像已由 HUD 常驻框承载，这里仅保留一条情绪色细条作为状态提示。
-	_portrait_block.custom_minimum_size = Vector2(64.0, 8.0)
-	_portrait_block.size_flags_vertical = 0
-	_portrait_block.color = EMOTION_COLORS["normal"]
-	card_vbox.add_child(_portrait_block)
-
-	_emotion_label = Label.new()
-	_emotion_label.text = "🙂 平静"
-	_emotion_label.add_theme_color_override("font_color", COLOR_BODY)
-	card_vbox.add_child(_emotion_label)
-
-	# 组件 A：轻量吐槽气泡（酒红暗紫金边九宫格，位于对手卡下方）
+	# 组件 A：轻量吐槽气泡（酒红暗紫金边九宫格，位于头像资金栏下方）
 	_bark_panel = PanelContainer.new()
 	_bark_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_bark_panel.offset_left = -300.0
@@ -205,18 +157,6 @@ func _build_ui() -> void:
 # 事件响应
 # -----------------------------------------------------------------------------
 
-func _on_character_emotion_changed(player_id: int, emotion: String) -> void:
-	if player_id != DialogueManager.ai_player_id:
-		return
-	_apply_emotion(emotion)
-	var tween: Tween = create_tween()
-	tween.tween_property(_rival_card, "scale", Vector2(1.15, 1.15), 0.1)
-	tween.tween_property(_rival_card, "scale", Vector2.ONE, 0.1)
-
-func _apply_emotion(emotion: String) -> void:
-	_emotion_label.text = str(EMOJI.get(emotion, "🙂")) + " " + str(EMOTION_NAMES.get(emotion, "平静"))
-	_portrait_block.color = EMOTION_COLORS.get(emotion, Color(0.45, 0.72, 0.95))
-
 ## 兴奋值飘字提示（+15 / -10）；兴奋槽本身由 BondGaugeUI 节点独立承载。
 func _on_excitement_changed(_new_excitement: int, delta: int) -> void:
 	if delta == 0:
@@ -234,8 +174,7 @@ func _on_excitement_changed(_new_excitement: int, delta: int) -> void:
 	tween.tween_property(float_label, "modulate:a", 0.0, 0.4)
 	tween.tween_callback(func() -> void: float_label.queue_free())
 
-func _on_bark_triggered(speaker_name: String, emotion: String, text: String) -> void:
-	_apply_emotion(emotion)
+func _on_bark_triggered(speaker_name: String, _emotion: String, text: String) -> void:
 	_bark_label.text = speaker_name + "：" + text
 	_bark_panel.visible = true
 	_bark_timer.start(2.8)
@@ -277,7 +216,6 @@ func _show_line() -> void:
 	_speaker_label.text = str(line.get("speaker_name", ""))
 	_text_label.text = str(line.get("text", ""))
 	_modal_portrait_ui.set_portrait_state(emotion)
-	_apply_emotion(emotion)
 
 	# 呼吸闪现只改亮度；缩放与 pivot 保持不动，避免破坏底边贴齐规则。
 	var tween: Tween = create_tween()
@@ -362,7 +300,6 @@ func _on_choice_pressed(index: int) -> void:
 	_speaker_label.text = DialogueManager.ai_display_name
 	_text_label.text = reply_text
 	_modal_portrait_ui.set_portrait_state(reply_emotion)
-	_apply_emotion(reply_emotion)
 	_reply_shown = true
 	_continue_button.visible = true
 	DialogueManager.modal_choice_selected.emit(index)

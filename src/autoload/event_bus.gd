@@ -115,3 +115,14 @@ signal player_jail_status_updated(player_id: int, is_in_jail: bool, remaining_tu
 
 ## 挑战击退 / 入狱后的棋子瞬时归位请求。
 signal pawn_teleport_requested(player_id: int, tile_id: int, reason: String)
+
+# -----------------------------------------------------------------------------
+# 出狱判定：回合开始时与固定门槛骰对比
+# -----------------------------------------------------------------------------
+
+## 出狱判定开始，required_value 为屏幕上那颗判定骰的点数（失败后逐回合 -1）。
+signal jail_roll_started(player_id: int, required_value: int, is_ai: bool)
+## 人类玩家请求掷出狱骰（与后续正常移动掷骰相互独立）。
+signal jail_roll_requested()
+## 判定结果：rolled_value >= required_value 即出狱，否则继续服刑。
+signal jail_roll_resolved(player_id: int, required_value: int, rolled_value: int, success: bool)

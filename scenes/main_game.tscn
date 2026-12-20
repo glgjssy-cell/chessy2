@@ -1,4 +1,4 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=17 format=3]
 
 [ext_resource type="Script" path="res://src/main_game.gd" id="1_main"]
 [ext_resource type="Script" path="res://src/entities/board_view.gd" id="2_board"]
@@ -15,6 +15,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/challenge_overlay.tscn" id="13_challenge"]
 [ext_resource type="PackedScene" path="res://scenes/ui/bond_gauge_ui.tscn" id="14_bond"]
 [ext_resource type="PackedScene" path="res://scenes/ui/shop_ui.tscn" id="15_shop"]
+[ext_resource type="Script" path="res://src/fsm/states/state_jail_roll.gd" id="16_sjr"]
 
 [node name="MainGame" type="Node2D"]
 script = ExtResource("1_main")
@@ -65,6 +66,9 @@ script = ExtResource("4_fsm")
 
 [node name="StateTurnStart" type="Node" parent="TurnStateMachine"]
 script = ExtResource("5_sts")
+
+[node name="StateJailRoll" type="Node" parent="TurnStateMachine"]
+script = ExtResource("16_sjr")
 
 [node name="StatePreRoll" type="Node" parent="TurnStateMachine"]
 script = ExtResource("6_spr")
