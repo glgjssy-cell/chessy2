@@ -19,6 +19,7 @@ config/icon="res://icon.svg"
 
 EventBus="*res://src/autoload/event_bus.gd"
 DialogueManager="*res://src/narrative/dialogue_manager.gd"
+SeductionManager="*res://src/narrative/seduction_manager.gd"
 
 [display]
 

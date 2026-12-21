@@ -45,6 +45,13 @@ func add_excitement(delta: int) -> void:
 	if applied_delta != 0:
 		EventBus.excitement_changed.emit(rival_excitement, applied_delta)
 
+## 大对话挂点：外部事件（如诱惑对话）直接播放一段带选项的模态对话。
+## 只负责把 lines / choices 派发给 HUD 与 Overlay，不做规则匹配、不结算选项；
+## 演出结束仍由 Overlay 发 modal_completed，await 本挂点即可等待读完。
+func play_modal(lines: Array[Dictionary], choices: Array[Dictionary] = []) -> void:
+	modal_started.emit(lines)
+	modal_started_ex.emit(lines, choices)
+
 ## 触发一条对话。BARK 立即返回 ""；MODAL 挂起直到 modal_completed 发出。
 ## 返回本次对话回传的玩法效果标签（无选项规则取 default_effect_tag，默认 "none"）。
 func trigger_and_await(trigger: DialogueRule.TriggerType, context: Dictionary = {}) -> String:

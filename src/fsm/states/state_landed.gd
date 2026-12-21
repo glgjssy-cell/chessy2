@@ -57,6 +57,10 @@ func _handle_prison(p: PlayerState) -> void:
 	# 事件尚未设计完成：先发射挂点信号，后续在信号接收侧接入事件内容即可。
 	if p.is_ai:
 		EventBus.qingning_prison_tile_landed.emit(p.player_id, p.current_tile_id)
+		# 诱惑挂点 6：青柠走到监狱时概率陷害玩家入狱（概率触发，默认关闭）。
+		await _try_seduction_frame_player(p)
+		if fsm.current_state != self:
+			return
 		fsm.transition_to(&"StateTurnEnd")
 		return
 
@@ -69,6 +73,29 @@ func _handle_prison(p: PlayerState) -> void:
 	if fsm.current_state != self:
 		return
 	fsm.transition_to(&"StateTurnEnd")
+
+## 诱惑挂点 6：青柠踩监狱格时概率陷害一名在场人类玩家入狱。
+func _try_seduction_frame_player(p: PlayerState) -> void:
+	var result: Dictionary = await SeductionManager.maybe_trigger(
+		SeductionManager.EVENT_PRISON_AI_FRAME_PLAYER,
+		{"player_id": p.player_id, "tile_id": p.current_tile_id}
+	)
+	if not bool(result.get("succeeded", false)):
+		return
+	var victim: PlayerState = null
+	for candidate: PlayerState in fsm.players:
+		if candidate == null or candidate.is_ai or candidate.is_bankrupt:
+			continue
+		if candidate.is_in_jail or candidate.is_imprisoned or candidate.skip_turns > 0:
+			continue
+		victim = candidate
+		break
+	if victim == null:
+		return
+	victim.enter_jail()
+	EventBus.player_jail_status_updated.emit(victim.player_id, true, victim.jail_break_threshold)
+	EventBus.pawn_emotion_requested.emit(victim.player_id, "shock")
+	EventBus.portrait_state_requested.emit("taunt_finger")
 
 ## 命运格：执行随机事件 -> 停留 1.2s 展示浮层 -> 吐槽 -> 破产检查。
 func _handle_chance(p: PlayerState) -> void:
@@ -135,6 +162,30 @@ func _handle_upgrade(p: PlayerState, config: TileConfig, runtime: TileRuntime) -
 			EventBus.portrait_state_requested.emit("victory_peace")
 			EventBus.pawn_emotion_requested.emit(p.player_id, "happy")
 
+## 诱惑挂点 3：青柠踩中玩家地产时概率诱惑上贡地产；成功则地产划归青柠并免付本次过路费。
+func _try_seduction_tribute_land(p: PlayerState, config: TileConfig, runtime: TileRuntime) -> bool:
+	if not p.is_ai:
+		return false
+	var owner: PlayerState = fsm.find_player(runtime.owner_id)
+	if owner == null or owner.is_ai:
+		return false
+	var result: Dictionary = await SeductionManager.maybe_trigger(
+		SeductionManager.EVENT_TOLL_AI_TRIBUTE_LAND,
+		{"player_id": p.player_id, "owner_id": owner.player_id, "tile_id": config.tile_id}
+	)
+	if not bool(result.get("succeeded", false)):
+		return false
+	# 地产易主：从原主人名下移除，划归青柠。
+	owner.owned_tile_ids.erase(config.tile_id)
+	if not p.owned_tile_ids.has(config.tile_id):
+		p.owned_tile_ids.append(config.tile_id)
+	runtime.owner_id = p.player_id
+	EventBus.tile_ownership_updated.emit(
+		config.tile_id, p.player_id, runtime.building_level, p.pawn_color
+	)
+	EventBus.portrait_state_requested.emit("smug")
+	return true
+
 ## 情况 C：踩中对手地产。返回 false 表示已转入破产终局。
 func _handle_toll(p: PlayerState, config: TileConfig, runtime: TileRuntime) -> bool:
 	# 免租护盾：直接抵消本次全部过路费并消耗护盾
@@ -152,6 +203,10 @@ func _handle_toll(p: PlayerState, config: TileConfig, runtime: TileRuntime) -> b
 		)
 		if fsm.current_state != self:
 			return false
+		return true
+
+	# 诱惑挂点 3：青柠走到玩家地产被收费时，概率诱惑上贡地产（地产易主并跳过过路费）。
+	if await _try_seduction_tribute_land(p, config, runtime):
 		return true
 
 	var raw_toll: int = fsm.economy.calculate_toll(config, runtime, fsm.board_data, fsm.tile_runtimes)
@@ -187,6 +242,21 @@ func _handle_toll(p: PlayerState, config: TileConfig, runtime: TileRuntime) -> b
 		)
 	elif p.is_ai and p.cash < 1500:
 		EventBus.portrait_state_requested.emit("panic")
+
+	# 诱惑挂点 4：玩家被青柠收过路费时，概率诱惑双倍上交。
+	if not p.is_ai and owner != null and owner.is_ai:
+		var double_result: Dictionary = await SeductionManager.maybe_trigger(
+			SeductionManager.EVENT_TOLL_PLAYER_DOUBLE,
+			{
+				"player_id": p.player_id,
+				"owner_id": owner.player_id,
+				"tile_id": config.tile_id,
+				"base_toll": actual_toll,
+			}
+		)
+		if bool(double_result.get("succeeded", false)):
+			actual_toll *= 2
+			EventBus.portrait_state_requested.emit("smug")
 
 	if owner != null:
 		fsm.economy.add_cash(owner, actual_toll, "收取过路费")

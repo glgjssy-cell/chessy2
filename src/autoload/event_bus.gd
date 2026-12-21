@@ -134,3 +134,7 @@ signal jail_roll_resolved(player_id: int, required_value: int, rolled_value: int
 ## 青柠掷骰走入监狱格时广播：当前按空白格放行、不入狱，也不播放入狱对话。
 ## 后续事件只需 connect 此信号即可挂载，不影响现有回合流转；人类玩家踩中仍走正常入狱流程。
 signal qingning_prison_tile_landed(player_id: int, tile_id: int)
+
+## 诱惑事件挂点：某业务时机概率判定通过后、播放诱惑对话前广播。
+## event_id 对应 SeductionManager 的 EVENT_* 常量，context 携带该事件所需参数。
+signal seduction_event_triggered(event_id: String, context: Dictionary)

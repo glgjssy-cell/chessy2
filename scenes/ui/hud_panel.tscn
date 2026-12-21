@@ -72,12 +72,11 @@ mouse_filter = 2
 
 [node name="PlayerBarP2" type="NinePatchRect" parent="Root"]
 layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -264.0
+anchor_left = 0.75
+anchor_right = 0.75
+offset_left = -128.0
 offset_top = 21.0
-offset_right = -8.0
+offset_right = 128.0
 offset_bottom = 95.0
 grow_horizontal = 2
 mouse_filter = 2
@@ -99,12 +98,11 @@ mouse_filter = 2
 
 [node name="HudOpponentCard" type="Control" parent="Root"]
 layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -372.0
+anchor_left = 0.75
+anchor_right = 0.75
+offset_left = -236.0
 offset_top = 6.0
-offset_right = -268.0
+offset_right = -132.0
 offset_bottom = 110.0
 grow_horizontal = 2
 mouse_filter = 2
@@ -309,19 +307,3 @@ offset_right = 340.0
 offset_bottom = 270.0
 theme_override_font_sizes/font_size = 20
 text = "重新开始"
-
-[node name="SpeedButton" type="Button" parent="Root"]
-layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
-anchor_top = 0.0
-anchor_right = 1.0
-anchor_bottom = 0.0
-offset_left = -136.0
-offset_top = 102.0
-offset_right = -8.0
-offset_bottom = 142.0
-grow_horizontal = 0
-grow_vertical = 0
-theme_override_font_sizes/font_size = 16
-text = "倍速 1×"

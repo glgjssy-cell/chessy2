@@ -86,6 +86,9 @@ func build_board(configs: Array[TileConfig], players: Array[PlayerState]) -> voi
 		_pawns_root.add_child(pawn)
 		pawn.setup(player.player_id, player.pawn_color, label, slot)
 		pawn.position = start_pos + slot
+		# 小对话气泡锚点：青柠（AI）像素棋子登记为 BARK 气泡的发出者。
+		if player.is_ai:
+			pawn.add_to_group("qingning_pawn")
 		pawn_actors[player.player_id] = pawn
 
 ## 收到移动请求 -> 把 tile_id 路径翻译成坐标路径 -> 播放动画 -> 回发完成信号。

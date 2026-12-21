@@ -155,6 +155,11 @@ func _setup_stage_ui() -> void:
 func _run_surrender_window() -> bool:
 	_surrender_requested = false
 	_fight_confirmed = false
+	# 诱惑挂点 5：进入战斗后，青柠（AI 发起方）在战斗界面诱惑玩家认输。
+	# 成功则直接按战斗内认输结算，跳过主动认输 / 开打按钮。
+	if await _maybe_seduce_forfeit():
+		_surrender_requested = true
+		return true
 	_surrender_hint.text = "掷骰前请选择："
 	_surrender_button.visible = true
 	_fight_button.visible = true
@@ -180,6 +185,24 @@ func _on_surrender_pressed() -> void:
 
 func _on_fight_pressed() -> void:
 	_fight_confirmed = true
+
+## 诱惑挂点 5 的战斗内入口：仅青柠主动挑战人类玩家时生效。
+## 概率判定通过后播放诱惑对话；玩家选「同意」则返回 true，由战斗界面按认输结算。
+func _maybe_seduce_forfeit() -> bool:
+	if ctx == null or ctx.attacker == null or ctx.defender == null:
+		return false
+	if not ctx.attacker.is_ai or ctx.defender.is_ai:
+		return false
+	var sed_result: Dictionary = await SeductionManager.maybe_trigger(
+		SeductionManager.EVENT_BATTLE_PLAYER_FORFEIT,
+		{
+			"mover_id": ctx.attacker.player_id,
+			"target_id": ctx.defender.player_id,
+			"tile_id": ctx.tile.tile_id if ctx.tile != null else -1,
+			"base_stake": ctx.base_stake,
+		}
+	)
+	return bool(sed_result.get("succeeded", false))
 
 func _play_dice_roll_anim() -> void:
 	if _stage == null:

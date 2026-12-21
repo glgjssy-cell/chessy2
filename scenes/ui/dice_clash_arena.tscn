@@ -1,30 +1,31 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene format=3 uid="uid://nxt5cp6yj4t8"]
 
-[ext_resource type="Script" path="res://src/challenge/ui/dice_clash_arena.gd" id="1_arena"]
-[ext_resource type="Script" path="res://src/challenge/combat/dice_battle_stage_director.gd" id="2_director"]
-[ext_resource type="Script" path="res://src/challenge/combat/dice_battle_fighter.gd" id="3_fighter"]
+[ext_resource type="Script" uid="uid://8rdl6bpjjok6" path="res://src/challenge/ui/dice_clash_arena.gd" id="1_arena"]
+[ext_resource type="Script" uid="uid://fghf6rhpkrww" path="res://src/challenge/combat/dice_battle_stage_director.gd" id="2_director"]
+[ext_resource type="Script" uid="uid://cvl4n0vloptgk" path="res://src/challenge/combat/dice_battle_fighter.gd" id="3_fighter"]
 
-[node name="DiceClashArena" type="Control"]
+[node name="DiceClashArena" type="Control" unique_id=1685687720]
+layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 script = ExtResource("1_arena")
 
-[node name="Root" type="Control" parent="."]
-anchors_preset = 15
+[node name="Root" type="Control" parent="." unique_id=1269283086]
+anchors_preset = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 
-[node name="DimmerBackdrop" type="ColorRect" parent="Root"]
-color = Color(0.02, 0.01, 0.05, 0.55)
-mouse_filter = 1
-anchors_preset = 15
+[node name="DimmerBackdrop" type="ColorRect" parent="Root" unique_id=507720541]
+layout_mode = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
+mouse_filter = 1
+color = Color(0.02, 0.01, 0.05, 0.55)
 
-[node name="ContractTablePanel" type="PanelContainer" parent="Root"]
-anchors_preset = 8
+[node name="ContractTablePanel" type="PanelContainer" parent="Root" unique_id=664701109]
+layout_mode = 0
 anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
@@ -36,38 +37,44 @@ offset_bottom = 350.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="ContentVBox" type="VBoxContainer" parent="Root/ContractTablePanel"]
+[node name="ContentVBox" type="VBoxContainer" parent="Root/ContractTablePanel" unique_id=1428221365]
+layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="HeaderStakesBar" type="Label" parent="Root/ContractTablePanel/ContentVBox"]
-text = "赌桌底注"
+[node name="HeaderStakesBar" type="Label" parent="Root/ContractTablePanel/ContentVBox" unique_id=1944361948]
+layout_mode = 2
+text = "决斗"
 horizontal_alignment = 1
 
-[node name="CombatStage" type="Control" parent="Root/ContractTablePanel/ContentVBox"]
+[node name="CombatStage" type="Control" parent="Root/ContractTablePanel/ContentVBox" unique_id=393439879]
 custom_minimum_size = Vector2(0, 300)
+layout_mode = 2
 
-[node name="StageFloor" type="ColorRect" parent="Root/ContractTablePanel/ContentVBox/CombatStage"]
-color = Color(0.282353, 0.266667, 0.345098, 1)
-mouse_filter = 2
-anchors_preset = 15
+[node name="StageFloor" type="ColorRect" parent="Root/ContractTablePanel/ContentVBox/CombatStage" unique_id=355294822]
+layout_mode = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
-
-[node name="StageBaseline" type="ColorRect" parent="Root/ContractTablePanel/ContentVBox/CombatStage"]
-color = Color(0.847059, 0.768627, 0.580392, 1)
 mouse_filter = 2
+color = Color(0.282353, 0.266667, 0.345098, 1)
+
+[node name="StageBaseline" type="ColorRect" parent="Root/ContractTablePanel/ContentVBox/CombatStage" unique_id=496337123]
+layout_mode = 0
 anchor_right = 1.0
 offset_top = 264.0
 offset_bottom = 268.0
+mouse_filter = 2
+color = Color(0.847059, 0.768627, 0.580392, 1)
 
-[node name="AttackerName" type="Label" parent="Root/ContractTablePanel/ContentVBox/CombatStage"]
+[node name="AttackerName" type="Label" parent="Root/ContractTablePanel/ContentVBox/CombatStage" unique_id=42362417]
+layout_mode = 0
 offset_left = 12.0
 offset_top = 6.0
 offset_right = 412.0
 offset_bottom = 32.0
 text = "挑战者"
 
-[node name="DefenderName" type="Label" parent="Root/ContractTablePanel/ContentVBox/CombatStage"]
+[node name="DefenderName" type="Label" parent="Root/ContractTablePanel/ContentVBox/CombatStage" unique_id=2140717275]
+layout_mode = 0
 anchor_left = 1.0
 anchor_right = 1.0
 offset_left = -412.0
@@ -77,86 +84,99 @@ offset_bottom = 32.0
 text = "防守方"
 horizontal_alignment = 2
 
-[node name="StageDirector" type="Node2D" parent="Root/ContractTablePanel/ContentVBox/CombatStage"]
+[node name="StageDirector" type="Node2D" parent="Root/ContractTablePanel/ContentVBox/CombatStage" unique_id=1719847394]
 script = ExtResource("2_director")
-fighter_pixel_scale = 3.0
 left_seat_pos = Vector2(300, 266)
 right_seat_pos = Vector2(740, 266)
 
-[node name="LeftFighter" type="Node2D" parent="Root/ContractTablePanel/ContentVBox/CombatStage/StageDirector"]
+[node name="LeftFighter" type="Node2D" parent="Root/ContractTablePanel/ContentVBox/CombatStage/StageDirector" unique_id=1566743733]
 z_index = 10
 script = ExtResource("3_fighter")
 
-[node name="AnimSprite" type="AnimatedSprite2D" parent="Root/ContractTablePanel/ContentVBox/CombatStage/StageDirector/LeftFighter"]
+[node name="AnimSprite" type="AnimatedSprite2D" parent="Root/ContractTablePanel/ContentVBox/CombatStage/StageDirector/LeftFighter" unique_id=1269542297]
 texture_filter = 1
 offset = Vector2(0, -26)
 
-[node name="RightFighter" type="Node2D" parent="Root/ContractTablePanel/ContentVBox/CombatStage/StageDirector"]
+[node name="RightFighter" type="Node2D" parent="Root/ContractTablePanel/ContentVBox/CombatStage/StageDirector" unique_id=297000607]
 z_index = 10
 script = ExtResource("3_fighter")
 
-[node name="AnimSprite" type="AnimatedSprite2D" parent="Root/ContractTablePanel/ContentVBox/CombatStage/StageDirector/RightFighter"]
+[node name="AnimSprite" type="AnimatedSprite2D" parent="Root/ContractTablePanel/ContentVBox/CombatStage/StageDirector/RightFighter" unique_id=2082399234]
 texture_filter = 1
 offset = Vector2(0, -26)
 
-[node name="SurrenderRow" type="HBoxContainer" parent="Root/ContractTablePanel/ContentVBox"]
+[node name="SurrenderRow" type="HBoxContainer" parent="Root/ContractTablePanel/ContentVBox" unique_id=695455168]
+layout_mode = 2
 alignment = 1
 
-[node name="SurrenderHint" type="Label" parent="Root/ContractTablePanel/ContentVBox/SurrenderRow"]
-text = ""
+[node name="SurrenderHint" type="Label" parent="Root/ContractTablePanel/ContentVBox/SurrenderRow" unique_id=1177848235]
+layout_mode = 2
 
-[node name="SurrenderButton" type="Button" parent="Root/ContractTablePanel/ContentVBox/SurrenderRow"]
+[node name="SurrenderButton" type="Button" parent="Root/ContractTablePanel/ContentVBox/SurrenderRow" unique_id=385775153]
 custom_minimum_size = Vector2(240, 40)
-text = "主动认输 · 上贡 ¥300"
+layout_mode = 2
+text = " 上贡 ¥300主动认输"
 
-[node name="FightButton" type="Button" parent="Root/ContractTablePanel/ContentVBox/SurrenderRow"]
+[node name="FightButton" type="Button" parent="Root/ContractTablePanel/ContentVBox/SurrenderRow" unique_id=1772895747]
 custom_minimum_size = Vector2(240, 40)
+layout_mode = 2
 text = "开始战斗（掷骰）"
 
-[node name="DiceTrayZone" type="HBoxContainer" parent="Root/ContractTablePanel/ContentVBox"]
+[node name="DiceTrayZone" type="HBoxContainer" parent="Root/ContractTablePanel/ContentVBox" unique_id=122336199]
 custom_minimum_size = Vector2(0, 104)
+layout_mode = 2
 alignment = 1
 
-[node name="AttackerDiceBox" type="HBoxContainer" parent="Root/ContractTablePanel/ContentVBox/DiceTrayZone"]
+[node name="AttackerDiceBox" type="HBoxContainer" parent="Root/ContractTablePanel/ContentVBox/DiceTrayZone" unique_id=1882150248]
 custom_minimum_size = Vector2(320, 104)
+layout_mode = 2
 
-[node name="DieA0" type="TextureRect" parent="Root/ContractTablePanel/ContentVBox/DiceTrayZone/AttackerDiceBox"]
+[node name="DieA0" type="TextureRect" parent="Root/ContractTablePanel/ContentVBox/DiceTrayZone/AttackerDiceBox" unique_id=1701928720]
 custom_minimum_size = Vector2(96, 96)
+layout_mode = 2
 stretch_mode = 5
 
-[node name="DieA1" type="TextureRect" parent="Root/ContractTablePanel/ContentVBox/DiceTrayZone/AttackerDiceBox"]
+[node name="DieA1" type="TextureRect" parent="Root/ContractTablePanel/ContentVBox/DiceTrayZone/AttackerDiceBox" unique_id=1645207539]
 custom_minimum_size = Vector2(96, 96)
+layout_mode = 2
 stretch_mode = 5
 
-[node name="AttackerTotal" type="Label" parent="Root/ContractTablePanel/ContentVBox/DiceTrayZone/AttackerDiceBox"]
+[node name="AttackerTotal" type="Label" parent="Root/ContractTablePanel/ContentVBox/DiceTrayZone/AttackerDiceBox" unique_id=789375725]
+layout_mode = 2
 text = "合计 0"
 vertical_alignment = 1
 
-[node name="CenterVs" type="Label" parent="Root/ContractTablePanel/ContentVBox/DiceTrayZone"]
+[node name="CenterVs" type="Label" parent="Root/ContractTablePanel/ContentVBox/DiceTrayZone" unique_id=106594538]
+layout_mode = 2
 text = "◆"
 vertical_alignment = 1
 
-[node name="DefenderDiceBox" type="HBoxContainer" parent="Root/ContractTablePanel/ContentVBox/DiceTrayZone"]
+[node name="DefenderDiceBox" type="HBoxContainer" parent="Root/ContractTablePanel/ContentVBox/DiceTrayZone" unique_id=1853028204]
 custom_minimum_size = Vector2(320, 104)
+layout_mode = 2
 
-[node name="DieD0" type="TextureRect" parent="Root/ContractTablePanel/ContentVBox/DiceTrayZone/DefenderDiceBox"]
+[node name="DieD0" type="TextureRect" parent="Root/ContractTablePanel/ContentVBox/DiceTrayZone/DefenderDiceBox" unique_id=1839069709]
 custom_minimum_size = Vector2(96, 96)
+layout_mode = 2
 stretch_mode = 5
 
-[node name="DieD1" type="TextureRect" parent="Root/ContractTablePanel/ContentVBox/DiceTrayZone/DefenderDiceBox"]
+[node name="DieD1" type="TextureRect" parent="Root/ContractTablePanel/ContentVBox/DiceTrayZone/DefenderDiceBox" unique_id=2029422729]
 custom_minimum_size = Vector2(96, 96)
+layout_mode = 2
 stretch_mode = 5
 
-[node name="DefenderTotal" type="Label" parent="Root/ContractTablePanel/ContentVBox/DiceTrayZone/DefenderDiceBox"]
+[node name="DefenderTotal" type="Label" parent="Root/ContractTablePanel/ContentVBox/DiceTrayZone/DefenderDiceBox" unique_id=422354032]
+layout_mode = 2
 text = "合计 0"
 vertical_alignment = 1
 
-[node name="OutcomeBanner" type="Label" parent="Root/ContractTablePanel/ContentVBox"]
-text = ""
-horizontal_alignment = 1
+[node name="OutcomeBanner" type="Label" parent="Root/ContractTablePanel/ContentVBox" unique_id=1500259058]
 custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+horizontal_alignment = 1
 
-[node name="ResultExitButton" type="Button" parent="Root/ContractTablePanel/ContentVBox"]
-custom_minimum_size = Vector2(240, 44)
-text = "离开战斗"
+[node name="ResultExitButton" type="Button" parent="Root/ContractTablePanel/ContentVBox" unique_id=1273454609]
 visible = false
+custom_minimum_size = Vector2(240, 44)
+layout_mode = 2
+text = "离开战斗"

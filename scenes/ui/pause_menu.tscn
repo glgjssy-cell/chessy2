@@ -1,0 +1,115 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://src/ui/pause_menu.gd" id="1_pause"]
+[ext_resource type="Theme" path="res://assets/fonts/cjk_theme.tres" id="2_theme"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/ui_panel_parchment_9p.png" id="3_panel"]
+
+[node name="PauseMenuLayer" type="CanvasLayer"]
+layer = 40
+process_mode = 2
+script = ExtResource("1_pause")
+
+[node name="Dim" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+color = Color(0, 0, 0, 0.55)
+
+[node name="Panel" type="NinePatchRect" parent="."]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -230.0
+offset_top = -220.0
+offset_right = 230.0
+offset_bottom = 220.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("3_panel")
+patch_margin_left = 16
+patch_margin_top = 16
+patch_margin_right = 16
+patch_margin_bottom = 16
+theme = ExtResource("2_theme")
+
+[node name="Title" type="Label" parent="Panel"]
+offset_left = 20.0
+offset_top = 18.0
+offset_right = 440.0
+offset_bottom = 66.0
+horizontal_alignment = 1
+theme_override_colors/font_color = Color(0.988235, 0.870588, 0.517647, 1)
+theme_override_font_sizes/font_size = 28
+text = "暂停菜单"
+mouse_filter = 2
+
+[node name="MainBox" type="VBoxContainer" parent="Panel"]
+offset_left = 60.0
+offset_top = 120.0
+offset_right = 400.0
+offset_bottom = 310.0
+theme_override_constants/separation = 18
+
+[node name="ResumeButton" type="Button" parent="Panel/MainBox"]
+custom_minimum_size = Vector2(340, 56)
+theme_override_font_sizes/font_size = 20
+text = "返回游戏"
+
+[node name="SettingsButton" type="Button" parent="Panel/MainBox"]
+custom_minimum_size = Vector2(340, 56)
+theme_override_font_sizes/font_size = 20
+text = "设置"
+
+[node name="SettingsBox" type="VBoxContainer" parent="Panel"]
+offset_left = 40.0
+offset_top = 96.0
+offset_right = 420.0
+offset_bottom = 400.0
+theme_override_constants/separation = 18
+visible = false
+
+[node name="SpeedRow" type="HBoxContainer" parent="Panel/SettingsBox"]
+custom_minimum_size = Vector2(0, 48)
+theme_override_constants/separation = 20
+
+[node name="SpeedLabel" type="Label" parent="Panel/SettingsBox/SpeedRow"]
+custom_minimum_size = Vector2(140, 48)
+vertical_alignment = 1
+theme_override_colors/font_color = Color(0.968627, 0.945098, 0.890196, 1)
+theme_override_font_sizes/font_size = 18
+text = "游戏速度"
+mouse_filter = 2
+
+[node name="SpeedButton" type="Button" parent="Panel/SettingsBox/SpeedRow"]
+custom_minimum_size = Vector2(160, 48)
+theme_override_font_sizes/font_size = 18
+text = "倍速 1×"
+
+[node name="VolumeRow" type="VBoxContainer" parent="Panel/SettingsBox"]
+custom_minimum_size = Vector2(0, 92)
+theme_override_constants/separation = 8
+
+[node name="VolumeLabel" type="Label" parent="Panel/SettingsBox/VolumeRow"]
+custom_minimum_size = Vector2(0, 32)
+theme_override_colors/font_color = Color(0.968627, 0.945098, 0.890196, 1)
+theme_override_font_sizes/font_size = 18
+text = "音量：80%"
+mouse_filter = 2
+
+[node name="VolumeSlider" type="HSlider" parent="Panel/SettingsBox/VolumeRow"]
+custom_minimum_size = Vector2(360, 32)
+min_value = 0.0
+max_value = 100.0
+step = 1.0
+value = 80.0
+
+[node name="BackButton" type="Button" parent="Panel/SettingsBox"]
+custom_minimum_size = Vector2(160, 48)
+theme_override_font_sizes/font_size = 18
+text = "返回"

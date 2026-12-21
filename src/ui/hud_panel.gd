@@ -6,6 +6,7 @@ extends CanvasLayer
 ## 道具卡手牌用 TextureButton 承载，附悬停上浮/微倾动画。
 ## 【交互改版】取消独立掷骰按钮：人类掷骰前阶段点击屏幕任意非交互区域即请求掷骰；
 ## 屏幕中央展示骰子并在掷骰时原地播放滚动动画（背景喷泉已移除）。
+## 倍速开关已迁移到 ESC 暂停菜单的「设置」页（PauseMenu）。
 
 const COLOR_BODY: Color = Color("#F7F1E3")   # 暖象牙白：核心正文
 const COLOR_GOLD: Color = Color("#FCDE84")   # 璀璨烫金：标题强调
@@ -33,13 +34,6 @@ const TEX_CARD_SHIELD: Texture2D = preload("res://assets/sprites/ui/card_rent_sh
 @onready var match_end_panel: Control = $Root/MatchEndPanel
 @onready var result_label: Label = $Root/MatchEndPanel/ResultLabel
 @onready var restart_button: Button = $Root/MatchEndPanel/RestartButton
-
-## 倍速：默认 1×，右上角按钮在 1× / 2× 之间切换。
-## Engine.time_scale 统一缩放 create_timer / Tween / 动画，无需逐个改动时长常量。
-const SPEED_FAST: float = 2.0
-const SPEED_NORMAL: float = 1.0
-@onready var speed_button: Button = $Root/SpeedButton
-var _speed: float = SPEED_NORMAL
 
 var tile_configs: Dictionary = {}
 var _is_human_turn: bool = false
@@ -79,17 +73,20 @@ var _chance_tween: Tween
 # --- DirA 图集与动画状态 ---
 var _dice_atlas: AtlasTexture
 var _badge_atlas: AtlasTexture
-var _dice_base_pos: Vector2
+## 骰子滚动抖动的基准偏移量。必须保存 .tscn 里的锚点偏移原值，
+## 不能在运行时用 position 反推：给 Control 写 position 会改写 offset，
+## 一旦视口尺寸与父控件尺寸不同步（Web canvas_items + expand 必然发生），
+## 锚点就被永久破坏，骰子再也不会回到屏幕中心。
+var _dice_base_offset: Vector2
 var _dice_tween: Tween
 
 func _ready() -> void:
 	_dice_atlas = ($Root/DiceFace as TextureRect).texture as AtlasTexture
 	_badge_atlas = ($Root/PlayerBarP1/BadgeSprite as TextureRect).texture as AtlasTexture
-	_dice_base_pos = ($Root/DiceFace as TextureRect).position
-	# 网页端 canvas_items + expand 会随窗口宽高比改变逻辑视口；骰子锚在视口中心，
-	# 缓存的动画基准点必须跟着重算，否则滚动后会跳回旧的 1280x720 绝对坐标。
-	get_viewport().size_changed.connect(_on_viewport_size_changed)
-	call_deferred("_refresh_dice_base_position")
+	# 骰子节点的锚点偏移原值（-42,-62）：滚动动画只在此基础上加抖动，
+	# 锚点本身保持 0.5/0.5，窗口怎么缩放都仍然居中。
+	var dice_face: TextureRect = $Root/DiceFace
+	_dice_base_offset = Vector2(dice_face.offset_left, dice_face.offset_top)
 
 	_build_phase3_ui()
 	# Rect2(145,42,270,270) 头部窗口零偏移缩放进 88x88 裁剪框。
@@ -118,11 +115,6 @@ func _ready() -> void:
 	confirm_button.pressed.connect(func() -> void: _answer_property(true))
 	cancel_button.pressed.connect(func() -> void: _answer_property(false))
 	restart_button.pressed.connect(_on_restart_pressed)
-
-	# 倍速：每次进入场景都从 1× 起步，按钮文案与引擎状态保持一致。
-	_apply_speed(SPEED_NORMAL)
-	_refresh_speed_button()
-	speed_button.pressed.connect(_on_speed_button_pressed)
 
 # -----------------------------------------------------------------------------
 # Phase 3 UI 构建（DirA 美术资源版）
@@ -311,24 +303,6 @@ func _set_center_anchor(
 	control.offset_right = right
 	control.offset_bottom = bottom
 
-func _on_viewport_size_changed() -> void:
-	call_deferred("_refresh_dice_base_position")
-
-## 锚点基准点 = anchor比例 × 视口尺寸 + offset；不能用 position 反推，
-## 因为骰子滚动 Tween 正在改写 position，会把抖动值误当成基准。
-func _refresh_dice_base_position() -> void:
-	var face: TextureRect = $Root/DiceFace
-	if face == null:
-		return
-	var viewport_size: Vector2 = get_viewport().size
-	var anchor_origin: Vector2 = Vector2(
-		face.anchor_left * viewport_size.x,
-		face.anchor_top * viewport_size.y
-	)
-	_dice_base_pos = anchor_origin + Vector2(face.offset_left, face.offset_top)
-	if _dice_tween == null or not _dice_tween.is_running():
-		face.position = _dice_base_pos
-
 func _new_dice_atlas() -> AtlasTexture:
 	var atlas: AtlasTexture = AtlasTexture.new()
 	atlas.atlas = _dice_atlas.atlas if _dice_atlas != null else null
@@ -447,23 +421,6 @@ func _on_match_ended(winner_id: int, winner_name: String) -> void:
 
 func _on_restart_pressed() -> void:
 	get_tree().reload_current_scene()
-
-# -----------------------------------------------------------------------------
-# 倍速切换：默认 1×，点击右上角按钮在 1× / 2× 之间来回切换。
-# -----------------------------------------------------------------------------
-
-func _on_speed_button_pressed() -> void:
-	_apply_speed(SPEED_NORMAL if _speed == SPEED_FAST else SPEED_FAST)
-	_refresh_speed_button()
-
-func _apply_speed(value: float) -> void:
-	_speed = value
-	Engine.time_scale = value
-
-func _refresh_speed_button() -> void:
-	if speed_button == null:
-		return
-	speed_button.text = "倍速 2×" if _speed == SPEED_FAST else "倍速 1×"
 
 # -----------------------------------------------------------------------------
 # Phase 3 事件响应
@@ -685,17 +642,23 @@ func _play_dice_shuffle(value: int) -> void:
 	if _dice_tween != null and _dice_tween.is_running():
 		_dice_tween.kill()
 	var face: TextureRect = $Root/DiceFace
+	# 动画只改 offset，不写 position：Control.position 的 setter 会按当前父控件
+	# 尺寸反算 offset，Web 下父尺寸与视口像素尺寸不一致时会把骰子推离中心。
+	face.offset_left = _dice_base_offset.x
+	face.offset_top = _dice_base_offset.y
 	face.scale = Vector2.ONE
 	_dice_tween = create_tween()
 	for _i: int in range(11):
 		_dice_tween.tween_callback(func() -> void:
 			_set_dice_face(randi_range(0, 5))
-			face.position = _dice_base_pos + Vector2(0.0, float(randi_range(-8, 8)))
+			face.offset_left = _dice_base_offset.x
+			face.offset_top = _dice_base_offset.y + float(randi_range(-8, 8))
 		)
 		_dice_tween.tween_interval(0.05)
 	_dice_tween.tween_callback(func() -> void:
 		_set_dice_face(value - 1)
-		face.position = _dice_base_pos
+		face.offset_left = _dice_base_offset.x
+		face.offset_top = _dice_base_offset.y
 		face.scale = Vector2(1.25, 1.25)
 	)
 	_dice_tween.tween_property(face, "scale", Vector2.ONE, 0.18) \

@@ -79,6 +79,7 @@ func process_tile_encounters(mover: PlayerState, tile: ChallengeTileSite) -> boo
 		var ctx := ChallengeContext.new(mover, target, tile, _compute_base_stake(tile, target))
 
 		# 青柠(AI) 路过人类玩家：发起后交由玩家选择「接受挑战 / 上贡认输」。
+		# 诱惑挂点 5 已移入战斗浮层（DiceClashArena）：进入战斗后由青柠诱惑玩家认输。
 		if mover.is_ai and not target.is_ai:
 			var accepts: bool = await human_controller.ask_accept_defend(mover, target, tile)
 			if not accepts:

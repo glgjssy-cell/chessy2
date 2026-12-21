@@ -69,9 +69,9 @@ res://
 │   └── main_game.gd              # 数据生成 -> 注入 -> 初始发牌 -> 挑战系统装配 -> 启动
 ├── resources/dice/               # 负债旅人 / 财阀对手两套非对称六面骰 .tres
 ├── scenes/
-│   ├── main_game.tscn            # 场景组装：棋盘 / HUD / 羁绊槽 / Overlay / 挑战浮层 / 状态机子节点
+│   ├── main_game.tscn            # 场景组装：棋盘 / HUD / 羁绊槽 / Overlay / 挑战浮层 / 暂停菜单 / 状态机子节点
 │   ├── entities/                 # tile_node.tscn（含路障/高亮/点击按钮）/ pawn_actor.tscn
-│   └── ui/                       # hud_panel.tscn / bond_gauge_ui.tscn / challenge_overlay.tscn / dice_clash_arena.tscn
+│   └── ui/                       # hud_panel.tscn / bond_gauge_ui.tscn / challenge_overlay.tscn / dice_clash_arena.tscn / pause_menu.tscn（ESC 暂停 / 设置）
 └── tests/                        # 可重复执行的回归测试（含挑战系统 7 项自检）
 ```
 
